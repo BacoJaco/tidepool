@@ -40,6 +40,7 @@ create function public.create_space(tz text default 'America/Los_Angeles')
 returns table (space_id uuid, invite_code text, invite_expires_at timestamptz)
 language plpgsql volatile security definer set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   uid uuid := private.require_user();
   new_id uuid;
@@ -108,6 +109,7 @@ create function public.rotate_invite()
 returns table (invite_code text, invite_expires_at timestamptz)
 language plpgsql volatile security definer set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   uid uuid := private.require_user();
   sid uuid;

@@ -92,6 +92,7 @@ $$;
 create function private.check_rate(bucket text, max_count int, per interval) returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   uid uuid := auth.uid();
   secs double precision := extract(epoch from per);

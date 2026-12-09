@@ -36,8 +36,8 @@ grant execute on all functions in schema tests to authenticated;
 select tests.new_user('fish');
 select tests.new_user('turtle');
 select tests.new_user('crab');
-insert into public.spaces (home_timezone) values ('America/Los_Angeles');
-insert into tests.vars select 'space', id::text from public.spaces;
+with s as (insert into public.spaces (home_timezone) values ('America/Los_Angeles') returning id)
+insert into tests.vars select 'space', id::text from s;
 insert into public.space_members (space_id, user_id) values
   (tests.id('space'), tests.id('fish')),
   (tests.id('space'), tests.id('turtle'));

@@ -38,8 +38,8 @@ select tests.new_user('turtle');
 select tests.new_user('crab');
 select tests.new_user('dove');
 select tests.new_user('eel');
-insert into public.spaces (id, home_timezone) values (gen_random_uuid(), 'UTC');
-insert into tests.vars select 'space', id::text from public.spaces;
+with s as (insert into public.spaces (home_timezone) values ('UTC') returning id)
+insert into tests.vars select 'space', id::text from s;
 insert into public.space_members (space_id, user_id) values
   (tests.id('space'), tests.id('fish')),
   (tests.id('space'), tests.id('turtle'));
@@ -180,10 +180,8 @@ select lives_ok($$ select public.create_space('UTC') $$, 'leaver can start a new
 
 -- Leaving while keeping shared memories.
 reset role;
-insert into public.spaces (id, home_timezone) values (gen_random_uuid(), 'UTC');
-insert into tests.vars
-select 'space2', id::text from public.spaces
-where id not in (select space_id from public.space_members);
+with s as (insert into public.spaces (home_timezone) values ('UTC') returning id)
+insert into tests.vars select 'space2', id::text from s;
 insert into public.space_members (space_id, user_id) values
   (tests.id('space2'), tests.id('dove')),
   (tests.id('space2'), tests.id('eel'));
