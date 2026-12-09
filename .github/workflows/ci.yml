@@ -66,6 +66,35 @@ jobs:
           tool: cargo-audit
       - run: cargo audit
 
+  database:
+    name: Database tests (pgTAP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start local Supabase (database, auth, storage, API)
+        run: >-
+          pnpm exec supabase start
+          -x realtime,imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor
+      - name: Run pgTAP tests
+        run: pnpm exec supabase test db
+      - name: Generated DB types are up to date
+        run: |
+          pnpm exec supabase gen types typescript --local > packages/core/types/db.ts
+          git diff --exit-code -- packages/core/types/db.ts
+      - name: Upload generated types
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: db-types
+          path: packages/core/types/db.ts
+          if-no-files-found: ignore
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
