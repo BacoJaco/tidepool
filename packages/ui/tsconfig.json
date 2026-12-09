@@ -1,0 +1,6 @@
+{
+  "extends": "@tidepool/config/tsconfig.base.json",
+  "compilerOptions": { "types": ["svelte", "node"] },
+  "include": ["**/*.ts", "**/*.svelte"],
+  "exclude": ["node_modules"]
+}

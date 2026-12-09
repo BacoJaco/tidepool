@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "host",
+  "description": "Main/host window. Grows per phase; keep it least-privilege (§6.5).",
+  "windows": ["host"],
+  "permissions": ["core:default"]
+}

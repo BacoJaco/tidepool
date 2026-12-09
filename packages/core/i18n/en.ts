@@ -1,0 +1,20 @@
+// Every user-facing string lives here (§7.1). Only English ships in v1.
+export const en = {
+  'app.name': 'Tidepool',
+  'app.tagline': 'The little pool where you meet.',
+  'scaffold.host': 'Main window is alive.',
+  'scaffold.popup': 'Popup is alive.',
+  'scaffold.phone': 'Phone companion is alive.',
+  'phone.tab.snap': 'Snap',
+  'phone.tab.heart': 'Heart',
+  'phone.tab.question': 'Question',
+  'phone.tab.add': 'Add',
+  'phone.tab.glance': 'Glance',
+  'error.offline': "You're offline. Changes will send when you're back.",
+  'error.auth': 'Please sign in again.',
+  'error.forbidden': "You don't have access to that.",
+  'error.conflict': 'That already happened.',
+  'error.rate_limited': 'Slow down a little and try again soon.',
+  'error.server': 'Something went wrong on the server.',
+  'error.validation': "That doesn't look quite right.",
+} as const;

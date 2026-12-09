@@ -1,0 +1,25 @@
+{
+  "name": "@tidepool/ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./tokens/base.css": "./tokens/base.css",
+    "./tokens/fish.css": "./tokens/fish.css",
+    "./tokens/turtle.css": "./tokens/turtle.css",
+    "./tokens": "./tokens/index.ts",
+    "./components/*": "./components/*"
+  },
+  "scripts": {
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "peerDependencies": {
+    "svelte": "5.60.2"
+  },
+  "devDependencies": {
+    "@tidepool/config": "workspace:*",
+    "svelte": "5.60.2",
+    "svelte-check": "4.7.9",
+    "typescript": "6.0.3"
+  }
+}
