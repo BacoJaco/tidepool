@@ -69,10 +69,9 @@ select results_eq(
 
 select tests.login('crab');
 select is((select count(*) from public.events)::int, 0, 'outsider sees no events');
-select is(
-  (with u as (update public.events set title = 'x' returning 1) select count(*) from u)::int, 0,
-  'outsider cannot edit events'
-);
+update public.events set title = 'x';
+reset role;
+select is((select title from public.events), 'Visit!', 'outsider cannot edit events');
 
 -- Bucket list: done_by/done_at follow the done flag; links stay inside the space.
 select tests.login('fish');

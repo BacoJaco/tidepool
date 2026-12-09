@@ -72,11 +72,10 @@ select throws_ok(
   $$ select * from public.rotate_invite() $$, 'P0001', 'space_full',
   'cannot rotate the invite once paired'
 );
+update public.profiles set display_name = 'Hacked' where user_id = tests.id('fish');
 select is(
-  (with u as (
-    update public.profiles set display_name = 'Hacked' where user_id = tests.id('fish') returning 1
-  ) select count(*) from u)::int,
-  0, 'cannot edit partner profile'
+  (select display_name from public.profiles where user_id = tests.id('fish')), 'Fish',
+  'cannot edit partner profile'
 );
 
 -- The used code can't be reused, and a full space can't be joined even with a live code.
