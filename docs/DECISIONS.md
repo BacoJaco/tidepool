@@ -49,3 +49,45 @@ Format: context → decision → consequences. Newest last.
 - **Context:** §3 says pin exact versions in lockfiles; the scaffold was written on a machine without Rust.
 - **Decision:** `tauri` and `tauri-build` are pinned with `=` in `Cargo.toml`; the first `pnpm dev:desktop` generates `Cargo.lock`, which must be committed.
 - **Consequences:** until then, CI resolves transitive crates fresh.
+
+## ADR-009: Supabase CLI as a pinned dev dependency
+
+- **Context:** the CLI wasn't installed; v3 is distributed on npm and writes `supabase/config.jsonc` (not `config.toml` as §5 shows).
+- **Decision:** `supabase@3.5.0` in root `devDependencies`; run it with `pnpm exec supabase …`. Keep the v3 `config.jsonc`.
+- **Consequences:** no global install; everyone and CI use the same CLI version.
+
+## ADR-010: Avatars and prompts are migrations, not seed files
+
+- **Context:** §5 lists `seed/{prompts.sql, avatars.sql}`. `supabase db push` doesn't run seeds on hosted projects, but the app can't work without these rows.
+- **Decision:** reference data lives in `migrations/…_reference_data.sql` (idempotent). `seed/` holds local-only data: two paired test users.
+- **Consequences:** new prompts ship as new migrations. Production never gets test users.
+
+## ADR-011: `join_space` returns NULL for bad, expired or full codes
+
+- **Context:** raising an error rolls back the transaction, including the rate-limit counter, which would make brute-forcing unlimited.
+- **Decision:** wrong/expired/full → `NULL` (the counter commits). Real errors (`already_in_space`, `rate_limited`, `not_authenticated`) still raise.
+- **Consequences:** the client shows one generic "code didn't work" message; it doesn't reveal whether a code exists.
+
+## ADR-012: Storage cleanup is queued, not done in SQL
+
+- **Context:** Supabase blocks deleting `storage.objects` from SQL; deletions must use the Storage API.
+- **Decision:** deleting `snapshots`/`scrapbook_photos` rows queues their paths in `private.storage_deletions` (trigger). A service-role job (built with the delete-account function) drains the queue. Clients may also delete scrapbook files directly (members have a delete policy).
+- **Consequences:** files can outlive their rows until the job runs.
+
+## ADR-013: Leaving and dissolved spaces
+
+- **Decision:** `leave_space(keep_shared default false)` removes the caller's membership and marks the space `dissolved`. Unless `keep_shared`, it deletes everything the leaver created in that space. Reads use `is_member`; every write uses `is_active_member`, so a dissolved space is read-only for the remaining partner.
+- **Consequences:** a user who left can create or join a new space right away.
+
+## ADR-014: `get_or_create_today` extras
+
+- **Decision:** besides the §8.5 fields it returns `partner_answered` / `partner_snapped` (whether, not what — the notification copy already says this), `server_now` (for clock-skew correction, §15) and `space_status`. Prompts are picked least-used-first, random among ties, so none repeats until the bank is exhausted.
+
+## ADR-015: Changing `home_timezone` deferred
+
+- **Context:** §10 F1 says a change takes effect from the next day, which needs an effective-date column.
+- **Decision:** build it with the daily-question UI; no RPC yet.
+
+## ADR-016: Dependabot ignores TypeScript and `@types/node` major bumps
+
+- **Decision:** ignore semver-major updates for `typescript` (see ADR-001) and `@types/node` (must match the Node 22 runtime).

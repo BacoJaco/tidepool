@@ -33,7 +33,12 @@ Run in PowerShell. Close and reopen the terminal afterwards so PATH updates.
    Then in a new terminal: `rustup default stable-msvc`.
 4. Visual Studio C++ Build Tools with the "Desktop development with C++" workload (Tauri needs MSVC + Windows SDK).
 5. WebView2: built into Windows 10/11.
-6. Phase 1+: Docker Desktop and the Supabase CLI (see "Later setup").
+6. Docker Desktop (runs the local database). In an Administrator PowerShell:
+   ```powershell
+   winget install --id Docker.DockerDesktop -e
+   ```
+   Restart Windows if asked, start Docker Desktop once and accept its terms. It uses WSL 2, which is already set up on this machine.
+   The Supabase CLI comes with `pnpm install` (run it as `pnpm exec supabase`).
 
 ## Run
 
@@ -50,13 +55,41 @@ Checks (same as CI):
 pnpm check
 ```
 
-After the first `pnpm dev:desktop`, commit `apps/desktop/src-tauri/Cargo.lock`.
+## Local database
+
+Needs Docker Desktop running.
+
+```powershell
+pnpm exec supabase start      # first run downloads images (several minutes)
+pnpm exec supabase test db    # run the database tests
+pnpm exec supabase db reset   # rebuild from migrations + local test users
+pnpm exec supabase stop
+```
+
+`supabase start` prints the local API URL and anon key; put them in `.env.local` (copy `.env.example`).
+Local test users (already paired): `fish@test.local` and `turtle@test.local`, password `tidepool-local-dev`.
+Studio (database UI): http://127.0.0.1:54323. Emails sent locally appear at http://127.0.0.1:54324.
+
+After changing a migration, regenerate types:
+
+```powershell
+pnpm exec supabase gen types typescript --local > packages/core/types/db.ts
+```
 
 ## Later setup (handoff §19)
 
 Done by a human as phases land. Each step gets full instructions here when its phase is built.
 
-1. Supabase project + `supabase link` + `supabase db push` + seed (phase 1)
+1. Hosted Supabase project:
+   1. Create a free project at https://supabase.com/dashboard (pick the region closest to you both). Save the database password in a password manager.
+   2. Link and push the schema (avatars and prompts are included; local test users are not):
+      ```powershell
+      pnpm exec supabase login
+      pnpm exec supabase link --project-ref YOUR_PROJECT_REF
+      pnpm exec supabase db push
+      ```
+   3. Dashboard → Authentication → Sign In / Providers → Email: keep "Confirm email" on; set minimum password length to 10.
+   4. Dashboard → Project Settings → Data API: exposed schemas should be only `public` and `graphql_public` (never `private`).
 2. VAPID keys, Edge Function secrets, DB webhooks → `notify` (phase 9)
 3. Deploy PWA to Cloudflare Pages; add URL to Supabase Auth redirect URLs (phase 6)
 4. Backup workflow secrets (phase 11)
