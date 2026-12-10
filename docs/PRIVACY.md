@@ -2,10 +2,27 @@
 
 Every piece of data stored, why, where, and how it is deleted (§14.2). Update with every migration.
 
-## Status: phase 0
+No analytics, tracking, ads or third-party SDKs. All tables live in one Supabase Postgres project; photos in Supabase Storage.
 
-No data is stored yet. No analytics, tracking, ads or third-party SDKs.
+| Data                                            | Why                 | Where                                                       | Visible to                        | Deleted when                                 |
+| ----------------------------------------------- | ------------------- | ----------------------------------------------------------- | --------------------------------- | -------------------------------------------- |
+| Email, password hash                            | Sign-in             | `auth.users` (Supabase Auth)                                | Nobody via the API                | Account deletion                             |
+| Display name, avatar, theme                     | Shown to partner    | `profiles`                                                  | You + partner                     | Account deletion                             |
+| Timezone, city label                            | Clocks, weather     | `profiles`                                                  | You + partner                     | Account deletion                             |
+| Latitude/longitude, rounded to 0.01° (~1 km)    | Weather only        | `profiles`                                                  | You + partner                     | Account deletion                             |
+| Sleep window (self-set)                         | Awake/asleep sprite | `profiles`                                                  | You + partner                     | Account deletion                             |
+| Notification prefs, quiet hours                 | Notifications       | `profiles`                                                  | You + partner                     | Account deletion                             |
+| Space (home timezone, invite code)              | Pairing, ritual day | `spaces`                                                    | Members                           | Rows cascade when the space is deleted       |
+| Membership                                      | Who is in the space | `space_members`                                             | Members                           | Leaving or account deletion                  |
+| Daily prompt choice                             | Shared question     | `daily_prompts`                                             | Members                           | With the space                               |
+| Answers                                         | Daily question      | `prompt_answers`                                            | You; partner only after answering | Leaving (unless kept), account deletion      |
+| Snapshots (row + JPEG, EXIF stripped)           | Daily photo swap    | `snapshots`, bucket `snapshots`                             | You; partner only after snapping  | Leaving (unless kept), account deletion      |
+| Hearts                                          | "Thinking of you"   | `pings`                                                     | Members                           | Leaving (unless kept), account deletion      |
+| Events                                          | Countdown           | `events`                                                    | Members                           | Edit/delete, leaving (unless kept)           |
+| Scrapbook entries + photos                      | Memories            | `scrapbook_entries`, `scrapbook_photos`, bucket `scrapbook` | Members                           | Edit/delete, leaving (unless kept)           |
+| Bucket-list items                               | Planning            | `bucket_items`                                              | Members                           | Edit/delete, leaving (unless kept)           |
+| Push subscription (endpoint + keys, user agent) | Phone notifications | `push_subscriptions`                                        | You only                          | Unsubscribe, dead endpoint, account deletion |
+| Rate-limit counters                             | Abuse prevention    | `private.rate_limits`                                       | Server only                       | Old windows pruned on use; account deletion  |
+| Pending file deletions (paths only)             | Storage cleanup     | `private.storage_deletions`                                 | Server only                       | When the cleanup job runs                    |
 
-| Data | Why | Where | Deleted by |
-| ---- | --- | ----- | ---------- |
-| —    | —   | —     | —          |
+Not stored: location history, "last online", read receipts, typing status, device identifiers, analytics events.

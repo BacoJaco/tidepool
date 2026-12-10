@@ -32,6 +32,7 @@
     "globals": "17.15.0",
     "prettier": "3.10.2",
     "prettier-plugin-svelte": "4.2.0",
+    "supabase": "3.5.0",
     "svelte": "5.60.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",

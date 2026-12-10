@@ -4,6 +4,13 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    ignore:
+      # typescript-eslint and svelte-check don't support TS 7 yet (docs/DECISIONS.md ADR-001).
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # Node types must match the Node 22 runtime.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: cargo
     directory: /apps/desktop/src-tauri
     schedule: { interval: weekly }
