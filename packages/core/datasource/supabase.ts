@@ -1,0 +1,318 @@
+import {
+  createClient,
+  type Session as SbSession,
+  type SupabaseClient,
+  type SupportedStorage,
+} from '@supabase/supabase-js';
+import { attempt, err, ok, toAppError, type Result } from '../errors/index.ts';
+import type { Database } from '../types/db.ts';
+import type {
+  Avatar,
+  DataSource,
+  Invite,
+  Profile,
+  ProfileInput,
+  RealtimeStatus,
+  Session,
+  Space,
+} from './types.ts';
+
+export interface SupabaseDataSourceOptions {
+  url: string;
+  anonKey: string;
+  /** Where the session is persisted. Desktop passes the Credential Manager adapter. */
+  storage?: SupportedStorage;
+  /** Base URL of the phone app, for email confirmation and password-reset links. */
+  appUrl?: string;
+  /** Pick up sessions from auth redirect URLs (phone only). */
+  detectSessionInUrl?: boolean;
+}
+
+/** Fixed storage key so the desktop secure store can allow-list it. */
+export const AUTH_STORAGE_KEY = 'tidepool.auth';
+
+type ProfileRow = Database['public']['Tables']['profiles']['Row'];
+
+const REALTIME_TABLES = [
+  'space_members',
+  'profiles',
+  'daily_prompts',
+  'prompt_answers',
+  'snapshots',
+  'pings',
+  'events',
+  'scrapbook_entries',
+  'scrapbook_photos',
+  'bucket_items',
+] as const;
+
+/** Tables whose rows carry no space_id; RLS alone limits which changes are delivered. */
+const UNFILTERED_TABLES = new Set<string>(['profiles']);
+
+const hhmm = (t: string | null): string | null => (t ? t.slice(0, 5) : null);
+
+function toProfile(r: ProfileRow): Profile {
+  return {
+    userId: r.user_id,
+    displayName: r.display_name,
+    avatarId: r.avatar_id,
+    timezone: r.timezone,
+    cityLabel: r.city_label,
+    lat: r.lat,
+    lon: r.lon,
+    sleepStart: hhmm(r.sleep_start),
+    sleepEnd: hhmm(r.sleep_end),
+    tempUnit: r.temp_unit === 'C' ? 'C' : 'F',
+  };
+}
+
+function toSession(s: SbSession | null): Session | null {
+  return s ? { userId: s.user.id, email: s.user.email ?? '' } : null;
+}
+
+type SbResult = { data: unknown; error: unknown };
+
+/** Throw supabase-js `{ error }` results so `attempt` maps them in one place. */
+function unwrap<R extends SbResult>(res: R): Exclude<R['data'], null> {
+  if (res.error) throw res.error;
+  if (res.data === null) throw { code: 'no_rows' };
+  return res.data as Exclude<R['data'], null>;
+}
+
+/** Like unwrap, for calls where "no data" is a valid answer. */
+function unwrapMaybe<R extends SbResult>(res: R): R['data'] {
+  if (res.error) throw res.error;
+  return res.data;
+}
+
+export class SupabaseDataSource implements DataSource {
+  /** Exposed for integration tests and future features; UI code must not use it. */
+  readonly client: SupabaseClient<Database>;
+  readonly #appUrl: string | undefined;
+
+  constructor(opts: SupabaseDataSourceOptions) {
+    this.#appUrl = opts.appUrl;
+    this.client = createClient<Database>(opts.url, opts.anonKey, {
+      auth: {
+        storageKey: AUTH_STORAGE_KEY,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: opts.detectSessionInUrl ?? false,
+        flowType: 'pkce',
+        ...(opts.storage ? { storage: opts.storage } : {}),
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Auth
+  // ---------------------------------------------------------------------------
+
+  async getSession(): Promise<Session | null> {
+    const { data } = await this.client.auth.getSession();
+    return toSession(data.session);
+  }
+
+  onAuthChange(listener: (session: Session | null) => void): () => void {
+    const { data } = this.client.auth.onAuthStateChange((_event, session) => {
+      // Defer: calling supabase methods inside this callback can deadlock the auth lock.
+      setTimeout(() => listener(toSession(session)), 0);
+    });
+    return () => data.subscription.unsubscribe();
+  }
+
+  signUp(email: string, password: string) {
+    return attempt(async () => {
+      const data = unwrap(
+        await this.client.auth.signUp({
+          email,
+          password,
+          ...(this.#appUrl ? { options: { emailRedirectTo: this.#appUrl } } : {}),
+        }),
+      );
+      return { needsConfirmation: data.session === null };
+    });
+  }
+
+  signIn(email: string, password: string): Promise<Result<Session>> {
+    return attempt(async () => {
+      const data = unwrap(await this.client.auth.signInWithPassword({ email, password }));
+      const session = toSession(data.session);
+      if (!session) throw { code: 'invalid_credentials' };
+      return session;
+    });
+  }
+
+  signOut(scope: 'local' | 'global') {
+    return attempt(async () => {
+      const { error } = await this.client.auth.signOut({ scope });
+      if (error) throw error;
+    });
+  }
+
+  requestPasswordReset(email: string) {
+    return attempt(async () => {
+      const { error } = await this.client.auth.resetPasswordForEmail(
+        email,
+        this.#appUrl ? { redirectTo: `${this.#appUrl}/reset` } : {},
+      );
+      if (error) throw error;
+    });
+  }
+
+  updatePassword(password: string) {
+    return attempt(async () => {
+      const { error } = await this.client.auth.updateUser({ password });
+      if (error) throw error;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Catalog and profiles
+  // ---------------------------------------------------------------------------
+
+  listAvatars(): Promise<Result<Avatar[]>> {
+    return attempt(async () => {
+      const rows = unwrap(await this.client.from('avatars').select('id, label, default_theme'));
+      return rows.map((r) => ({ id: r.id, label: r.label, defaultTheme: r.default_theme }));
+    });
+  }
+
+  listProfiles(): Promise<Result<Profile[]>> {
+    return attempt(async () => {
+      const rows = unwrap(await this.client.from('profiles').select('*'));
+      return rows.map(toProfile);
+    });
+  }
+
+  async saveProfile(input: ProfileInput): Promise<Result<Profile>> {
+    const session = await this.getSession();
+    if (!session) return err('auth');
+    return attempt(async () => {
+      const row = unwrap(
+        await this.client
+          .from('profiles')
+          .upsert(
+            {
+              user_id: session.userId,
+              display_name: input.displayName.trim(),
+              avatar_id: input.avatarId,
+              timezone: input.timezone,
+              city_label: input.cityLabel,
+              // Rounded again by the column type (numeric(5,2)); never more precise than ~1 km.
+              lat: input.lat === null ? null : Math.round(input.lat * 100) / 100,
+              lon: input.lon === null ? null : Math.round(input.lon * 100) / 100,
+              sleep_start: input.sleepStart,
+              sleep_end: input.sleepEnd,
+              temp_unit: input.tempUnit,
+            },
+            { onConflict: 'user_id' },
+          )
+          .select('*')
+          .single(),
+      );
+      return toProfile(row);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Space
+  // ---------------------------------------------------------------------------
+
+  getSpace(): Promise<Result<Space | null>> {
+    return attempt(async () => {
+      const row = unwrapMaybe(
+        await this.client
+          .from('spaces')
+          .select(
+            'id, home_timezone, status, invite_code, invite_expires_at, space_members(user_id)',
+          )
+          .maybeSingle(),
+      );
+      if (!row) return null;
+      return {
+        id: row.id,
+        homeTimezone: row.home_timezone,
+        status: row.status === 'dissolved' ? 'dissolved' : 'active',
+        inviteCode: row.invite_code,
+        inviteExpiresAt: row.invite_expires_at,
+        memberIds: row.space_members.map((m) => m.user_id),
+      };
+    });
+  }
+
+  createSpace(timezone: string) {
+    return attempt(async () => {
+      const row = unwrap(await this.client.rpc('create_space', { tz: timezone }).single());
+      return {
+        spaceId: row.space_id,
+        inviteCode: row.invite_code,
+        inviteExpiresAt: row.invite_expires_at,
+      };
+    });
+  }
+
+  async joinSpace(code: string): Promise<Result<string>> {
+    const res = await attempt(async () =>
+      unwrapMaybe(await this.client.rpc('join_space', { code })),
+    );
+    if (!res.ok) return res;
+    return res.value ? ok(res.value) : err('validation', 'invalid_code');
+  }
+
+  rotateInvite(): Promise<Result<Invite>> {
+    return attempt(async () => {
+      const row = unwrap(await this.client.rpc('rotate_invite').single());
+      return { inviteCode: row.invite_code, inviteExpiresAt: row.invite_expires_at };
+    });
+  }
+
+  leaveSpace(keepShared: boolean) {
+    return attempt(async () => {
+      unwrapMaybe(await this.client.rpc('leave_space', { keep_shared: keepShared }));
+    });
+  }
+
+  async deleteAccount(): Promise<Result<void>> {
+    const { error } = await this.client.functions.invoke('delete-account', { method: 'POST' });
+    if (error) {
+      const status = (error as { context?: { status?: number } }).context?.status;
+      return { ok: false, error: status ? toAppError({ status }) : toAppError(error) };
+    }
+    // The server already revoked every session; clear this device too.
+    await this.client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    return ok(undefined);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Realtime
+  // ---------------------------------------------------------------------------
+
+  subscribe(
+    spaceId: string,
+    onChange: (table: string) => void,
+    onStatus: (status: RealtimeStatus) => void,
+  ): () => void {
+    const channel = this.client.channel(`space:${spaceId}`);
+    channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'spaces', filter: `id=eq.${spaceId}` },
+      () => onChange('spaces'),
+    );
+    for (const table of REALTIME_TABLES) {
+      channel.on(
+        'postgres_changes',
+        UNFILTERED_TABLES.has(table)
+          ? { event: '*', schema: 'public', table }
+          : { event: '*', schema: 'public', table, filter: `space_id=eq.${spaceId}` },
+        () => onChange(table),
+      );
+    }
+    channel.subscribe((status) => {
+      onStatus(status === 'SUBSCRIBED' ? 'connected' : 'disconnected');
+    });
+    return () => {
+      void this.client.removeChannel(channel);
+    };
+  }
+}

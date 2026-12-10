@@ -1,0 +1,88 @@
+// The only way features talk to the backend. Swapping or self-hosting the backend means writing
+// another implementation of this interface; nothing in feature code changes.
+
+import type { Result } from '../errors/index.ts';
+
+export interface Session {
+  readonly userId: string;
+  readonly email: string;
+}
+
+export interface Avatar {
+  readonly id: string;
+  readonly label: string;
+  readonly defaultTheme: string;
+}
+
+export type TempUnit = 'F' | 'C';
+
+export interface Profile {
+  readonly userId: string;
+  readonly displayName: string;
+  readonly avatarId: string | null;
+  readonly timezone: string;
+  readonly cityLabel: string | null;
+  readonly lat: number | null;
+  readonly lon: number | null;
+  /** 'HH:MM' local time, or null when not set. */
+  readonly sleepStart: string | null;
+  readonly sleepEnd: string | null;
+  readonly tempUnit: TempUnit;
+}
+
+export type ProfileInput = Omit<Profile, 'userId'>;
+
+export interface Space {
+  readonly id: string;
+  readonly homeTimezone: string;
+  readonly status: 'active' | 'dissolved';
+  readonly inviteCode: string | null;
+  readonly inviteExpiresAt: string | null;
+  readonly memberIds: readonly string[];
+}
+
+export interface Invite {
+  readonly inviteCode: string;
+  readonly inviteExpiresAt: string;
+}
+
+export type RealtimeStatus = 'connected' | 'disconnected';
+
+export interface DataSource {
+  // Auth
+  getSession(): Promise<Session | null>;
+  onAuthChange(listener: (session: Session | null) => void): () => void;
+  /** `needsConfirmation` is true when the user must click the email link before signing in. */
+  signUp(email: string, password: string): Promise<Result<{ needsConfirmation: boolean }>>;
+  signIn(email: string, password: string): Promise<Result<Session>>;
+  /** 'local' signs out this device; 'global' revokes every session of this user. */
+  signOut(scope: 'local' | 'global'): Promise<Result<void>>;
+  requestPasswordReset(email: string): Promise<Result<void>>;
+  updatePassword(password: string): Promise<Result<void>>;
+
+  // Catalog
+  listAvatars(): Promise<Result<Avatar[]>>;
+
+  // Profiles (your own, plus your partner's when paired)
+  listProfiles(): Promise<Result<Profile[]>>;
+  saveProfile(input: ProfileInput): Promise<Result<Profile>>;
+
+  // Space
+  getSpace(): Promise<Result<Space | null>>;
+  createSpace(timezone: string): Promise<Result<Invite & { spaceId: string }>>;
+  /** Fails with reason 'invalid_code' for a wrong, expired or already-used code. */
+  joinSpace(code: string): Promise<Result<string>>;
+  rotateInvite(): Promise<Result<Invite>>;
+  leaveSpace(keepShared: boolean): Promise<Result<void>>;
+  deleteAccount(): Promise<Result<void>>;
+
+  /**
+   * Change signals for a space. Each call of `onChange` means "something in `table` changed;
+   * refetch". Events carry no data on purpose.
+   */
+  subscribe(
+    spaceId: string,
+    onChange: (table: string) => void,
+    onStatus: (status: RealtimeStatus) => void,
+  ): () => void;
+}

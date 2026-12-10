@@ -55,6 +55,10 @@ Checks (same as CI):
 pnpm check
 ```
 
+## Demo mode (no backend)
+
+With no Supabase URL in `.env.local`, both apps run against an in-memory fake backend and show a "Demo mode" banner. Sign in as `fish@test.local` or `turtle@test.local` with password `tidepool-local-dev`; after you create a space, a pretend partner joins a few seconds later. Nothing is saved.
+
 ## Local database
 
 Needs Docker Desktop running.
@@ -66,7 +70,7 @@ pnpm exec supabase db reset   # rebuild from migrations + local test users
 pnpm exec supabase stop
 ```
 
-`supabase start` prints the local API URL and anon key; put them in `.env.local` (copy `.env.example`).
+`supabase start` prints the local API URL and anon key; put them in `.env.local` (copy `.env.example`) to use the real local backend instead of demo mode.
 Local test users (already paired): `fish@test.local` and `turtle@test.local`, password `tidepool-local-dev`.
 Studio (database UI): http://127.0.0.1:54323. Emails sent locally appear at http://127.0.0.1:54324.
 

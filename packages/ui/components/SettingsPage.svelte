@@ -1,0 +1,49 @@
+<script lang="ts">
+  import { t, WEATHER_ATTRIBUTION, type SyncService, type SyncState } from '@tidepool/core';
+  import AccountSettings from './AccountSettings.svelte';
+  import Card from './Card.svelte';
+  import ProfileForm from './ProfileForm.svelte';
+
+  let { sync, app, version }: { sync: SyncService; app: SyncState; version: string } = $props();
+</script>
+
+<div class="stack page">
+  <h1>{t('settings.title')}</h1>
+
+  <Card>
+    <section class="stack" aria-labelledby="profile-h">
+      <h2 id="profile-h">{t('settings.profile')}</h2>
+      {#key app.me?.userId}
+        <ProfileForm {sync} initial={app.me} submitLabel={t('common.save')} />
+      {/key}
+    </section>
+  </Card>
+
+  <Card>
+    <div class="stack"><AccountSettings {sync} {app} /></div>
+  </Card>
+
+  <Card>
+    <section class="stack small" aria-labelledby="about-h">
+      <h2 id="about-h">{t('settings.about')}</h2>
+      <p class="muted">{t('settings.version', { version })}</p>
+      <p>
+        <a href={WEATHER_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">
+          {WEATHER_ATTRIBUTION.text}
+        </a>
+      </p>
+      <p class="muted">{t('settings.licenses')}: {t('settings.licensesSoon')}</p>
+    </section>
+  </Card>
+</div>
+
+<style>
+  .page {
+    width: min(640px, 100%);
+    margin: 0 auto;
+    gap: var(--space-3);
+  }
+  a {
+    color: var(--accent);
+  }
+</style>

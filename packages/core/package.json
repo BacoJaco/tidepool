@@ -12,6 +12,11 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@tidepool/config": "workspace:*"
+    "@tidepool/config": "workspace:*",
+    "fake-indexeddb": "6.2.9"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "dexie": "4.4.7"
   }
 }

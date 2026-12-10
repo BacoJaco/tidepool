@@ -1,7 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "host",
-  "description": "Main/host window. Grows per phase; keep it least-privilege (§6.5).",
+  "description": "Main/host window. Grows as features land; keep it least-privilege.",
   "windows": ["host"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "allow-secure-store-get",
+    "allow-secure-store-set",
+    "allow-secure-store-delete"
+  ]
 }

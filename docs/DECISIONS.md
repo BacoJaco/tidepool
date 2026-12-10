@@ -91,3 +91,42 @@ Format: context → decision → consequences. Newest last.
 ## ADR-016: Dependabot ignores TypeScript and `@types/node` major bumps
 
 - **Decision:** ignore semver-major updates for `typescript` (see ADR-001) and `@types/node` (must match the Node 22 runtime).
+
+## ADR-017: Desktop session in Credential Manager, chunked
+
+- **Context:** Credential Manager caps a credential at 2560 bytes; a Supabase session (tokens + user) is bigger.
+- **Decision:** supabase-js uses a fixed storage key (`tidepool.auth`). The Rust `secure_store_*` commands accept only allow-listed keys and split values into ≤1000-character chunks (`<key>#0..N` plus a `chunks:N` header written last). The commands are declared in the app manifest, so they need explicit permissions, granted only in `capabilities/host.json`.
+- **Consequences:** nothing auth-related touches localStorage in the installed app. In a plain browser (`dev:desktop:web`) it falls back to localStorage.
+
+## ADR-018: keyring 3.6, not 4.x
+
+- **Context:** keyring 4 split into keyring-core + per-OS stores with a new API.
+- **Decision:** pin `keyring = "=3.6.3"` with the `windows-native` feature; the code sits behind a `Backend` trait, so moving to 4.x touches one file.
+
+## ADR-019: CSP allows `*.supabase.co` until packaging
+
+- **Context:** the project URL is unknown until the hosted project exists, and `tauri.conf.json` is static.
+- **Decision:** `connect-src`/`img-src` allow `https://*.supabase.co` / `wss://*.supabase.co` plus Open-Meteo. `devCsp` also allows the local stack (`127.0.0.1:54321`). Packaging will narrow this to the real project.
+
+## ADR-020: In-memory fake backend and demo mode
+
+- **Decision:** `FakeDataSource` implements `DataSource` in memory. Unit tests use it, and the apps use it when no Supabase URL is configured (or `VITE_FAKE_BACKEND=1`). Demo mode shows a banner, seeds the local test users, and a pretend partner joins 3 s after you create a space.
+- **Consequences:** the whole onboarding flow can be clicked through without Docker. Real rules are still tested only against Postgres (pgTAP + integration tests).
+
+## ADR-021: Shared screens live in `packages/ui`; hash routing
+
+- **Decision:** sign-in, profile, pairing and settings are shared Svelte components driven by `SyncService`. Each app adds its own last onboarding step (desktop tray tour, phone install guide) and shell. The desktop main window uses `#/route` hash routing; no SvelteKit.
+
+## ADR-022: Account deletion through cascades
+
+- **Decision:** `delete-account` verifies the JWT, deletes the auth user (foreign keys cascade to every row they created; triggers queue their photos and dissolve their space), then drains the storage queue through `take_storage_deletions` (service role only) and the Storage API.
+- **Consequences:** one source of truth for "what belongs to a user": the `created_by … on delete cascade` foreign keys.
+
+## ADR-023: Email links land on the phone app
+
+- **Context:** a desktop app can't receive web redirects.
+- **Decision:** sign-up confirmation and password-reset links go to the PWA (`VITE_PWA_URL`, `/reset` for resets). Desktop users confirm by email, then sign in.
+
+## ADR-024: Autostart choice moves to the desktop shell work
+
+- **Decision:** the tray tour ships now; the autostart toggle arrives with the autostart plugin (tray, popup and lifecycle work), so no plugin is added before it's used (ADR-006).
