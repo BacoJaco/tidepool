@@ -83,6 +83,33 @@ describe('SyncService', () => {
     expect(s.realtime).toBe('connected');
   });
 
+  it('shares the fish ball setting with the partner and keeps it across profile saves', async () => {
+    const server = new FakeServer();
+    server.addUser('fish@test.local', 'fish-password');
+    server.addUser('turtle@test.local', 'turtle-password');
+    const fish = await device(server);
+    const turtle = await device(server);
+    await fish.sync.signIn('fish@test.local', 'fish-password');
+    await until(fish.sync, (s) => s.status === 'ready');
+    await fish.sync.saveProfile(profile('Fish', 'fish'));
+    expect(fish.sync.state.me?.theme?.fishBall).toBe(false);
+    const created = await fish.sync.createSpace('UTC');
+    if (!created.ok) throw new Error('createSpace failed');
+    await turtle.sync.signIn('turtle@test.local', 'turtle-password');
+    await until(turtle.sync, (s) => s.status === 'ready');
+    await turtle.sync.saveProfile(profile('Turtle', 'turtle'));
+    await turtle.sync.joinSpace(created.value.inviteCode);
+
+    expect((await fish.sync.saveTheme({ fishBall: true })).ok).toBe(true);
+    expect(fish.sync.state.me?.theme?.fishBall).toBe(true);
+    // Saving the profile form (which sends no theme) leaves the ball on.
+    await fish.sync.saveProfile(profile('Fishy', 'fish'));
+    expect(fish.sync.state.me?.theme?.fishBall).toBe(true);
+
+    const s = await until(turtle.sync, (st) => st.partner?.theme?.fishBall === true);
+    expect(s.partner?.displayName).toBe('Fishy');
+  });
+
   it('rejects a wrong invite code with a friendly reason', async () => {
     const server = new FakeServer();
     server.addUser('crab@test.local', 'crab-password');

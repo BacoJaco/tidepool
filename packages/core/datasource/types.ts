@@ -2,6 +2,9 @@
 // another implementation of this interface; nothing in feature code changes.
 
 import type { Result } from '../errors/index.ts';
+import type { ProfileTheme } from '../profile/theme.ts';
+
+export type { ProfileTheme } from '../profile/theme.ts';
 
 export interface Session {
   readonly userId: string;
@@ -28,8 +31,11 @@ export interface Profile {
   readonly sleepStart: string | null;
   readonly sleepEnd: string | null;
   readonly tempUnit: TempUnit;
+  /** Cosmetic choices. Optional because profiles cached before this field existed lack it. */
+  readonly theme?: ProfileTheme;
 }
 
+/** Leaving `theme` out keeps the stored theme as it is. */
 export type ProfileInput = Omit<Profile, 'userId'>;
 
 export interface Space {

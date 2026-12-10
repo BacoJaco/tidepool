@@ -1,9 +1,9 @@
 <script lang="ts">
   import { t, type MessageKey } from '@tidepool/core';
-  import Card from '@tidepool/ui/components/Card.svelte';
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
+  import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
-  import { AVATAR_EMOJI, themeForAvatar } from '@tidepool/ui/tokens';
+  import { themeForAvatar } from '@tidepool/ui/tokens';
   import { onMount } from 'svelte';
   import { backend } from './backend.ts';
   import InstallGuide from './InstallGuide.svelte';
@@ -74,20 +74,9 @@
         {#if active === 'settings'}
           <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
         {:else if active === 'glance'}
-          <div class="stack">
-            <h1 class="pixel brand">{t('app.name')}</h1>
-            <Card>
-              <div class="row">
-                <span class="emoji" aria-hidden="true">
-                  {AVATAR_EMOJI[$sync.me?.avatarId ?? ''] ?? '✨'}
-                </span>
-                <span class="emoji" aria-hidden="true">
-                  {AVATAR_EMOJI[$sync.partner?.avatarId ?? ''] ?? '✨'}
-                </span>
-              </div>
-              {#if $sync.partner}<p>{t('home.paired', { name: $sync.partner.displayName })}</p>{/if}
-              <p class="muted small">{t('home.comingSoon')}</p>
-            </Card>
+          <div class="glance">
+            <h1 class="sr-only">{t('scene.title')}</h1>
+            <PoolScene me={$sync.me} partner={$sync.partner} />
           </div>
         {:else}
           <div class="stack">
@@ -116,12 +105,9 @@
   main {
     padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-2) 96px;
   }
-  .brand {
-    color: var(--accent);
-    font-size: var(--fs-28);
-  }
-  .emoji {
-    font-size: 40px;
+  .glance {
+    height: calc(100dvh - 96px - var(--space-3) - env(safe-area-inset-top));
+    min-height: 320px;
   }
   nav {
     position: fixed;

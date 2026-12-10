@@ -92,6 +92,18 @@ export const en = {
   'home.paired': 'You and {name} are connected.',
   'home.comingSoon': 'Daily rituals arrive here soon.',
 
+  'scene.title': 'Your beach',
+  'scene.base': 'A little beach with a tidepool.',
+  'scene.you': 'You',
+  'scene.asleep': '{name} · asleep',
+  'scene.hiding': '{name} · hiding',
+  'scene.swims': '{name} swims in the tidepool.',
+  'scene.rolls': '{name} rolls along the sand in a water ball.',
+  'scene.walks': '{name} walks on the sand.',
+  'scene.sleeps': '{name} is asleep.',
+  'scene.heart': 'Send a heart',
+  'scene.hint': 'Click yourself to send a heart. Click your partner to say hi.',
+
   'nav.home': 'Home',
   'nav.settings': 'Settings',
 
@@ -115,6 +127,12 @@ export const en = {
   'settings.delete.button': 'Delete my account',
   'settings.delete.typePrompt': 'Type DELETE to confirm.',
   'settings.delete.confirm': 'Delete forever',
+  'settings.character': 'Your character',
+  'settings.fishBall': 'Water ball',
+  'settings.fishBallHint':
+    'Leave the tidepool and roll around the beach next to your partner in a ball of water. They see it too.',
+  'settings.fishBallOn': 'On',
+  'settings.fishBallOff': 'Off',
   'settings.version': 'Version {version}',
   'settings.licenses': 'Open-source licenses',
   'settings.licensesSoon': 'The full list ships with the installer.',
