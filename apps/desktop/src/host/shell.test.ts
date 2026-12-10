@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Profile } from '@tidepool/core';
-import { routeHash, tooltipText } from './shell.ts';
+import { heartToastText, routeHash, tooltipText } from './shell.ts';
 
 describe('tray tooltip', () => {
   const partner = { avatarId: 'turtle', displayName: 'Sam', timezone: 'Asia/Tokyo' } as Profile;
@@ -18,4 +18,13 @@ describe('tray tooltip', () => {
 
 it('turns routes into hashes', () => {
   expect(routeHash('settings')).toBe('#/settings');
+});
+
+describe('heartToastText', () => {
+  const turtle = { userId: 't', displayName: 'Sam', avatarId: 'turtle' } as Profile;
+  it('names only the sender, and totals a burst', () => {
+    expect(heartToastText(turtle, 1, true)).toBe('🐢 is thinking of you');
+    expect(heartToastText(turtle, 5, false)).toBe('🐢 sent 5 hearts 💕');
+    expect(heartToastText({ ...turtle, avatarId: null }, 1, true)).toBe('Sam is thinking of you');
+  });
 });

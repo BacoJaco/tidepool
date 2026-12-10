@@ -6,6 +6,7 @@
   import Card from './Card.svelte';
   import CharacterSettings from './CharacterSettings.svelte';
   import Icon from './Icon.svelte';
+  import NotifySettings from './NotifySettings.svelte';
   import ProfileForm from './ProfileForm.svelte';
 
   let {
@@ -14,6 +15,7 @@
     version,
     extra,
     extraLabel = '',
+    notifications = false,
   }: {
     sync: SyncService;
     app: SyncState;
@@ -21,9 +23,11 @@
     /** An app-specific section (the desktop's "This PC"). */
     extra?: Snippet | undefined;
     extraLabel?: string;
+    /** Show heart notification choices (only the desktop app notifies so far). */
+    notifications?: boolean;
   } = $props();
 
-  type SectionId = 'profile' | 'character' | 'extra' | 'account' | 'about';
+  type SectionId = 'profile' | 'character' | 'notify' | 'extra' | 'account' | 'about';
   interface Section {
     id: SectionId;
     label: string;
@@ -36,6 +40,7 @@
       app.me?.avatarId === 'fish'
         ? { id: 'character', label: t('settings.character'), icon: 'shell' }
         : null,
+      notifications ? { id: 'notify', label: t('settings.notifications'), icon: 'bell' } : null,
       extra ? { id: 'extra', label: extraLabel, icon: 'home' } : null,
       { id: 'account', label: t('settings.account'), icon: 'settings' },
       { id: 'about', label: t('settings.about'), icon: 'question' },
@@ -98,6 +103,8 @@
       </Card>
     {:else if current === 'character'}
       <Card><CharacterSettings {sync} {app} /></Card>
+    {:else if current === 'notify'}
+      <Card><NotifySettings {sync} {app} /></Card>
     {:else if current === 'extra'}
       {@render extra?.()}
     {:else if current === 'account'}

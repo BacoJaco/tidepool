@@ -1,8 +1,21 @@
 import type { SyncState } from '@tidepool/core';
+import { nextEvent } from '@tidepool/core/countdown';
+import type { CurrentWeather } from '@tidepool/core/weather';
+import { heartsToday } from '@tidepool/core/hearts';
 import type { PopupViewModel } from './protocol.ts';
 
-/** What the popup may know: who is on screen and whether we're connected. Nothing else. */
-export function popupViewModel(s: SyncState): PopupViewModel {
+export interface PopupExtras {
+  readonly weather: { readonly me: CurrentWeather | null; readonly partner: CurrentWeather | null };
+  readonly now: Date;
+}
+
+const NO_EXTRAS: PopupExtras = { weather: { me: null, partner: null }, now: new Date(0) };
+
+/**
+ * What the popup may know: who is on screen, today's heart tally, the next plan and the weather.
+ * Never a session, token, email or anything else from the server.
+ */
+export function popupViewModel(s: SyncState, extras: PopupExtras = NO_EXTRAS): PopupViewModel {
   const status: PopupViewModel['status'] =
     s.status === 'loading'
       ? 'loading'
@@ -11,10 +24,18 @@ export function popupViewModel(s: SyncState): PopupViewModel {
         : !s.me || !s.partner
           ? 'unpaired'
           : 'ready';
+  const ready = status === 'ready' && s.session && s.me;
+  const next = ready ? nextEvent(s.events, extras.now) : null;
   return {
     status,
     offline: s.offline || s.status === 'unavailable',
     me: status === 'signedOut' ? null : s.me,
     partner: status === 'signedOut' ? null : s.partner,
+    hearts:
+      ready && s.session && s.me
+        ? heartsToday(s.pings, s.session.userId, extras.now, s.me.timezone)
+        : { mine: 0, theirs: 0 },
+    next: next ? { title: next.title, startsAt: next.startsAt } : null,
+    weather: ready ? extras.weather : { me: null, partner: null },
   };
 }

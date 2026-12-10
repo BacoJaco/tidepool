@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { t, type MessageKey } from '@tidepool/core';
+  import { heartsToday, nextEvent, t, type MessageKey } from '@tidepool/core';
+  import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
+  import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
+  import {
+    fromPlaceKey,
+    LiveWeather,
+    placeKey,
+    sceneWeather,
+  } from '@tidepool/ui/data/weather.svelte.ts';
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
@@ -13,7 +21,25 @@
   import InstallGuide from './InstallGuide.svelte';
   import NewPassword from './NewPassword.svelte';
 
-  const { sync, fake } = backend;
+  const { sync, fake, weather } = backend;
+  const live = new LiveWeather(weather);
+  const meAt = $derived(placeKey($sync.me));
+  const partnerAt = $derived(placeKey($sync.partner));
+  $effect(() => live.track(fromPlaceKey(meAt), fromPlaceKey(partnerAt)));
+
+  let heartsIn = $state(0);
+  let now = $state(new Date());
+  const next = $derived(nextEvent($sync.events, now));
+  const tally = $derived(
+    $sync.session && $sync.me
+      ? heartsToday($sync.pings, $sync.session.userId, now, $sync.me.timezone)
+      : null,
+  );
+
+  async function sendHeart(): Promise<string | null> {
+    const res = await sync.sendHeart();
+    return res.ok ? null : res.error.message;
+  }
   const INSTALL_KEY = 'tidepool.installSeen';
 
   const tabs = ['snap', 'heart', 'question', 'add', 'glance', 'settings'] as const;
@@ -52,7 +78,11 @@
     document.addEventListener('visibilitychange', onResume);
     window.addEventListener('online', onResume);
     void sync.start();
+    const offHearts = sync.onHearts(() => (heartsIn += 1));
+    const tick = setInterval(() => (now = new Date()), 60_000);
     return () => {
+      offHearts();
+      clearInterval(tick);
       document.removeEventListener('visibilitychange', onResume);
       window.removeEventListener('online', onResume);
     };
@@ -72,7 +102,14 @@
 <Look me={$sync.me} partner={$sync.partner} />
 
 <div class="backdrop">
-  <PoolScene me={$sync.me} partner={$sync.partner} decor={!(ready && active === 'glance')} />
+  <PoolScene
+    me={$sync.me}
+    partner={$sync.partner}
+    weather={sceneWeather(live.me)}
+    decor={!(ready && active === 'glance')}
+    onHeart={() => void sendHeart()}
+    {heartsIn}
+  />
 </div>
 
 <div class="layer">
@@ -86,10 +123,29 @@
         <h1 class="sr-only">
           {active === 'glance' ? t('scene.title') : t(`phone.tab.${active}` as MessageKey)}
         </h1>
-        <div class="top"><Strip me={$sync.me} partner={$sync.partner} /></div>
+        <div class="top">
+          <Strip
+            me={$sync.me}
+            partner={$sync.partner}
+            weather={{ me: live.me, partner: live.partner }}
+            {next}
+            onNext={() => (active = 'add')}
+          />
+        </div>
         {#if active === 'settings'}
           <main class="sheet scroll">
             <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
+          </main>
+        {:else if active === 'add'}
+          <main class="sheet scroll">
+            <EventsPage {sync} app={$sync} />
+          </main>
+        {:else if active === 'heart' && $sync.partner}
+          <main class="sheet">
+            <div class="panel stack center">
+              <h2>{t('phone.tab.heart')}</h2>
+              <HeartButton big onSend={sendHeart} {tally} partnerName={$sync.partner.displayName} />
+            </div>
           </main>
         {:else if active !== 'glance'}
           <main class="sheet">
@@ -152,5 +208,9 @@
     bottom: calc(4 * var(--P) + env(safe-area-inset-bottom));
     left: 50%;
     transform: translateX(-50%);
+  }
+  .center {
+    justify-items: center;
+    text-align: center;
   }
 </style>

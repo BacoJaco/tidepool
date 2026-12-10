@@ -3,16 +3,20 @@
 // rules live in Postgres and are tested with pgTAP.
 
 import { err, ok, type Result } from '../errors/index.ts';
+import { DEFAULT_NOTIFY, DEFAULT_QUIET } from '../profile/prefs.ts';
 import { DEFAULT_THEME } from '../profile/theme.ts';
 import type {
   Avatar,
   DataSource,
+  EventInput,
   Invite,
+  Ping,
   Profile,
   ProfileInput,
   RealtimeStatus,
   Session,
   Space,
+  SpaceEvent,
 } from './types.ts';
 
 interface FakeUser {
@@ -36,7 +40,13 @@ export class FakeServer {
   autoPartnerMs: number | null = null;
   users: FakeUser[] = [];
   profiles = new Map<string, Profile>();
+  /** Demo mode: the pretend partner sends a heart this often (ms). */
+  demoHeartMs: number | null = null;
   spaces: FakeSpace[] = [];
+  pings: (Ping & { spaceId: string; clientId: string | null })[] = [];
+  events: (SpaceEvent & { spaceId: string })[] = [];
+  /** Sent-heart times per user, for the 30-per-10-minutes limit. */
+  pingTimes = new Map<string, number[]>();
   #subs = new Set<{ spaceId: string; onChange: (t: string) => void }>();
   #n = 0;
 
@@ -151,6 +161,8 @@ export class FakeDataSource implements DataSource {
       ...input,
       userId: this.#session.userId,
       theme: input.theme ?? prev?.theme ?? DEFAULT_THEME,
+      notifyPrefs: input.notifyPrefs ?? prev?.notifyPrefs ?? DEFAULT_NOTIFY,
+      quietHours: input.quietHours ?? prev?.quietHours ?? DEFAULT_QUIET,
     };
     this.server.profiles.set(p.userId, p);
     const space = this.#space();
@@ -204,8 +216,36 @@ export class FakeDataSource implements DataSource {
       });
       space.memberIds.push(partner.id);
       space.inviteCode = space.inviteExpiresAt = null;
+      this.server.events.push({
+        id: this.server.id(),
+        spaceId: space.id,
+        createdBy: partner.id,
+        title: 'Next visit',
+        startsAt: new Date(Date.now() + 12 * 86_400_000 + 4 * 3_600_000).toISOString(),
+        kind: 'visit',
+      });
       this.server.changed(space.id, 'space_members');
+      this.#scheduleDemoHearts(space, partner.id);
     }, this.server.autoPartnerMs ?? 0);
+  }
+
+  #scheduleDemoHearts(space: FakeSpace, partnerId: string) {
+    const every = this.server.demoHeartMs;
+    if (every === null) return;
+    const timer = setInterval(() => {
+      if (space.status !== 'active' || !space.memberIds.includes(partnerId)) {
+        clearInterval(timer);
+        return;
+      }
+      this.server.pings.push({
+        id: this.server.id(),
+        spaceId: space.id,
+        createdBy: partnerId,
+        createdAt: new Date().toISOString(),
+        clientId: null,
+      });
+      this.server.changed(space.id, 'pings');
+    }, every);
   }
 
   async joinSpace(code: string): Promise<Result<string>> {
@@ -256,6 +296,82 @@ export class FakeDataSource implements DataSource {
     this.server.profiles.delete(me);
     this.server.users = this.server.users.filter((u) => u.id !== me);
     this.#setSession(null);
+    return ok(undefined);
+  }
+
+  async listPings(since: string): Promise<Result<Ping[]>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space) return ok([]);
+    return ok(
+      this.server.pings
+        .filter((p) => p.spaceId === space.id && p.createdAt >= since)
+        .map(({ id, createdBy, createdAt }) => ({ id, createdBy, createdAt })),
+    );
+  }
+
+  async sendPing(spaceId: string, clientId: string): Promise<Result<Ping>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.id !== spaceId || space.status !== 'active')
+      return err('forbidden', 'no_space');
+    const dup = this.server.pings.find((p) => p.spaceId === spaceId && p.clientId === clientId);
+    if (dup) return ok({ id: dup.id, createdBy: dup.createdBy, createdAt: dup.createdAt });
+    const me = this.#session.userId;
+    const now = Date.now();
+    const recent = (this.server.pingTimes.get(me) ?? []).filter((t) => t > now - 600_000);
+    if (recent.length >= 30) return err('rate_limited');
+    this.server.pingTimes.set(me, [...recent, now]);
+    const ping = { id: this.server.id(), createdBy: me, createdAt: new Date(now).toISOString() };
+    this.server.pings.push({ ...ping, spaceId, clientId });
+    this.server.changed(spaceId, 'pings');
+    return ok(ping);
+  }
+
+  async listEvents(): Promise<Result<SpaceEvent[]>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space) return ok([]);
+    return ok(
+      this.server.events
+        .filter((e) => e.spaceId === space.id)
+        .map(({ spaceId, ...e }) => (void spaceId, e))
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+    );
+  }
+
+  async saveEvent(spaceId: string, input: EventInput, id?: string): Promise<Result<SpaceEvent>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.id !== spaceId || space.status !== 'active')
+      return err('forbidden', 'no_space');
+    const title = input.title.trim();
+    if (title.length < 1 || title.length > 80) return err('validation');
+    if (Number.isNaN(Date.parse(input.startsAt))) return err('validation');
+    const existing = id
+      ? this.server.events.find((e) => e.id === id && e.spaceId === spaceId)
+      : undefined;
+    if (id && !existing) return err('forbidden');
+    const ev = {
+      id: existing?.id ?? this.server.id(),
+      spaceId,
+      createdBy: existing?.createdBy ?? this.#session.userId,
+      title,
+      startsAt: new Date(input.startsAt).toISOString(),
+      kind: input.kind,
+    };
+    this.server.events = [...this.server.events.filter((e) => e.id !== ev.id), ev];
+    this.server.changed(spaceId, 'events');
+    const { spaceId: _s, ...out } = ev;
+    void _s;
+    return ok(out);
+  }
+
+  async deleteEvent(id: string): Promise<Result<void>> {
+    const space = this.#space();
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    this.server.events = this.server.events.filter((e) => !(e.id === id && e.spaceId === space.id));
+    this.server.changed(space.id, 'events');
     return ok(undefined);
   }
 

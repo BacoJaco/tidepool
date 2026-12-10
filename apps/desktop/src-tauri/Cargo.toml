@@ -24,6 +24,7 @@ tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-autostart = "=2.7.0"
 tauri-plugin-window-state = "=2.5.1"
 tauri-plugin-log = "=2.10.2"
+tauri-plugin-notification = "=2.8.1"
 log = "0.4"
 
 [profile.release]

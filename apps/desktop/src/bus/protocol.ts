@@ -2,6 +2,7 @@
 // talks to the server; it asks the host window for everything through these messages.
 
 import type { Profile } from '@tidepool/core';
+import type { CurrentWeather } from '@tidepool/core/weather';
 
 export type BusRequest =
   | { t: 'snapshot:get' }
@@ -16,10 +17,18 @@ export interface PopupViewModel {
   readonly offline: boolean;
   readonly me: Profile | null;
   readonly partner: Profile | null;
+  /** Hearts sent today by each of you. */
+  readonly hearts: { readonly mine: number; readonly theirs: number };
+  /** The soonest upcoming plan, for the countdown. */
+  readonly next: { readonly title: string; readonly startsAt: string } | null;
+  readonly weather: { readonly me: CurrentWeather | null; readonly partner: CurrentWeather | null };
 }
 
 export type BusEvent =
-  { t: 'vm:update'; vm: PopupViewModel } | { t: 'toast'; kind: 'ok' | 'error'; msg: string };
+  | { t: 'vm:update'; vm: PopupViewModel }
+  | { t: 'toast'; kind: 'ok' | 'error'; msg: string }
+  /** A heart from your partner just arrived. */
+  | { t: 'heart:in' };
 
 export type BusEnvelope<T> = T & { requestId: string };
 
@@ -27,7 +36,7 @@ export type BusResponse =
   | { requestId: string; ok: true; data: unknown }
   | { requestId: string; ok: false; error: BusErrorCode };
 
-export type BusErrorCode = 'offline' | 'bad_request' | 'unsupported' | 'failed';
+export type BusErrorCode = 'offline' | 'bad_request' | 'unsupported' | 'rate_limited' | 'failed';
 
 export const BUS_TIMEOUT_MS = 5_000;
 

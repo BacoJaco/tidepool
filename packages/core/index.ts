@@ -8,7 +8,19 @@ export type { SecureStore, Notifier, FileSaver } from './platform/index.ts';
 export { secureStorageAdapter } from './auth/secure-storage.ts';
 export { TidepoolDB, DexieSyncCache, DexieOutboxStore, type SyncCache } from './cache/db.ts';
 export { Outbox, MemoryOutboxStore, backoffDelay, type OutboxItem } from './outbox/outbox.ts';
-export { SyncService, type SyncState, type SyncStatus } from './sync/sync-service.ts';
+export {
+  SyncService,
+  type SyncState,
+  type SyncStatus,
+  type IncomingHearts,
+} from './sync/sync-service.ts';
+export {
+  DEFAULT_NOTIFY,
+  DEFAULT_QUIET,
+  parseNotifyPrefs,
+  parseQuietHours,
+  inQuietHours,
+} from './profile/prefs.ts';
 export { DEFAULT_THEME, parseTheme } from './profile/theme.ts';
 export { detectTimezone, listTimezones, isValidTimezone } from './time/timezone.ts';
 export {
@@ -17,6 +29,17 @@ export {
   type Place,
   type Geocoder,
 } from './weather/geocode.ts';
+export {
+  WeatherService,
+  conditionFor,
+  formatTemp,
+  WEATHER_TTL_MS,
+  type Condition,
+  type CurrentWeather,
+  type WeatherStore,
+} from './weather/forecast.ts';
+export { countdown, nextEvent, pastEvents, upcomingEvents } from './time/countdown.ts';
+export { heartsToday, HeartBurst, BURST_MS } from './hearts/hearts.ts';
 export { createBackend, type BackendConfig } from './backend.ts';
 
 export const APP_NAME = 'Tidepool';
