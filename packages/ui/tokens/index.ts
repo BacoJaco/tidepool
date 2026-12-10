@@ -23,3 +23,10 @@ export const themes = {
 } as const;
 
 export type ThemeName = keyof typeof themes;
+
+/** Map an avatar to the theme its owner's app uses. Unknown or missing avatars use turtle. */
+export function themeForAvatar(avatarId: string | null | undefined): ThemeName {
+  return avatarId === 'fish' ? 'fish' : 'turtle';
+}
+
+export const AVATAR_EMOJI: Record<string, string> = { fish: '🐟', turtle: '🐢' };

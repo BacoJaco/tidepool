@@ -4,7 +4,7 @@
 
 <main>
   <p class="pixel">{t('app.name')}</p>
-  <p>{t('scaffold.popup')}</p>
+  <p>{t('app.tagline')}</p>
 </main>
 
 <style>

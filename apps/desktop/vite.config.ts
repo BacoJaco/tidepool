@@ -1,10 +1,12 @@
 import { resolve } from 'node:path';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
+import pkg from '../../package.json' with { type: 'json' };
 
 // Tauri expects a fixed port and must not have Vite clear the Rust compiler output.
 export default defineConfig({
   plugins: [svelte()],
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   clearScreen: false,
   envDir: '../..',
   server: {
