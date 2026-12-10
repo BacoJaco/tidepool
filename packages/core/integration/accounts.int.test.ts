@@ -1,0 +1,159 @@
+// End-to-end checks of SupabaseDataSource against a real (local) Supabase stack: pairing,
+// leaving, and account deletion including photo files. Runs in CI after `supabase start`;
+// skipped locally unless TIDEPOOL_IT_* variables are set.
+
+import { createClient, type SupportedStorage } from '@supabase/supabase-js';
+import { describe, expect, it } from 'vitest';
+import { SupabaseDataSource } from '../datasource/supabase.ts';
+
+// Node global; core's tsconfig deliberately has no Node types.
+declare const process: { env: Record<string, string | undefined> };
+
+const url = process.env['TIDEPOOL_IT_URL'];
+const anonKey = process.env['TIDEPOOL_IT_ANON_KEY'];
+const serviceKey = process.env['TIDEPOOL_IT_SERVICE_KEY'];
+const enabled = Boolean(url && anonKey && serviceKey);
+
+function memoryStorage(): SupportedStorage {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => void m.set(k, v),
+    removeItem: (k) => void m.delete(k),
+  };
+}
+
+const PROFILE = {
+  avatarId: 'fish',
+  timezone: 'America/Los_Angeles',
+  cityLabel: null,
+  lat: null,
+  lon: null,
+  sleepStart: null,
+  sleepEnd: null,
+  tempUnit: 'F' as const,
+};
+
+// A tiny but well-formed JPEG (1x1).
+const JPEG = Uint8Array.from(
+  atob(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==',
+  ),
+  (c) => c.charCodeAt(0),
+);
+
+describe.skipIf(!enabled)('accounts against local Supabase', () => {
+  // Created lazily: the describe body runs during collection even when skipped.
+  let adminClient: ReturnType<typeof createClient> | undefined;
+  const admin = () =>
+    (adminClient ??= createClient(url!, serviceKey!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    }));
+
+  async function person(name: string) {
+    const email = `${name}-${crypto.randomUUID().slice(0, 8)}@example.test`;
+    const password = 'integration-pw-123';
+    const created = await admin().auth.admin.createUser({ email, password, email_confirm: true });
+    expect(created.error).toBeNull();
+    const ds = new SupabaseDataSource({ url: url!, anonKey: anonKey!, storage: memoryStorage() });
+    const session = await ds.signIn(email, password);
+    if (!session.ok) throw new Error(`sign-in failed: ${session.error.code}`);
+    const profile = await ds.saveProfile({ ...PROFILE, displayName: name });
+    expect(profile.ok).toBe(true);
+    return { ds, email, password, id: session.value.userId };
+  }
+
+  async function pair() {
+    const fish = await person('Fish');
+    const turtle = await person('Turtle');
+    const created = await fish.ds.createSpace('America/Los_Angeles');
+    if (!created.ok) throw new Error(`createSpace failed: ${created.error.code}`);
+    const joined = await turtle.ds.joinSpace(created.value.inviteCode.toLowerCase());
+    expect(joined).toEqual({ ok: true, value: created.value.spaceId });
+    return { fish, turtle, spaceId: created.value.spaceId, code: created.value.inviteCode };
+  }
+
+  it('pairs two people, blocks a third, and leaves one-sidedly', async () => {
+    const { fish, turtle, spaceId, code } = await pair();
+
+    const fishSpace = await fish.ds.getSpace();
+    expect(fishSpace.ok && [...(fishSpace.value?.memberIds ?? [])].sort()).toEqual(
+      [fish.id, turtle.id].sort(),
+    );
+    const profiles = await turtle.ds.listProfiles();
+    expect(profiles.ok && profiles.value.map((p) => p.displayName).sort()).toEqual([
+      'Fish',
+      'Turtle',
+    ]);
+
+    const crab = await person('Crab');
+    const denied = await crab.ds.joinSpace(code);
+    expect(!denied.ok && denied.error.reason).toBe('invalid_code');
+    const crabSpace = await crab.ds.getSpace();
+    expect(crabSpace).toEqual({ ok: true, value: null });
+    const crabProfiles = await crab.ds.listProfiles();
+    expect(crabProfiles.ok && crabProfiles.value.map((p) => p.displayName)).toEqual(['Crab']);
+
+    const left = await turtle.ds.leaveSpace(false);
+    expect(left.ok).toBe(true);
+    expect(await turtle.ds.getSpace()).toEqual({ ok: true, value: null });
+    const after = await fish.ds.getSpace();
+    expect(after.ok && after.value).toMatchObject({
+      id: spaceId,
+      status: 'dissolved',
+      memberIds: [fish.id],
+    });
+
+    const again = await turtle.ds.createSpace('UTC');
+    expect(again.ok).toBe(true);
+  });
+
+  it('deletes an account, its rows and its photo files', async () => {
+    const { fish, turtle, spaceId } = await pair();
+
+    const entry = await fish.ds.client
+      .from('scrapbook_entries')
+      .insert({ happened_on: '2026-12-01', title: 'Movie night' } as never)
+      .select('id')
+      .single();
+    expect(entry.error).toBeNull();
+    const entryId = (entry.data as { id: string }).id;
+    const photoId = crypto.randomUUID();
+    const base = `${spaceId}/${entryId}/${photoId}`;
+    for (const path of [`${base}.jpg`, `${base}_thumb.jpg`]) {
+      const up = await fish.ds.client.storage
+        .from('scrapbook')
+        .upload(path, new Blob([JPEG], { type: 'image/jpeg' }), { contentType: 'image/jpeg' });
+      expect(up.error).toBeNull();
+    }
+    const photo = await fish.ds.client.from('scrapbook_photos').insert({
+      id: photoId,
+      entry_id: entryId,
+      storage_path: `${base}.jpg`,
+      thumb_path: `${base}_thumb.jpg`,
+      width: 1,
+      height: 1,
+    } as never);
+    expect(photo.error).toBeNull();
+
+    const listBefore = await admin().storage.from('scrapbook').list(`${spaceId}/${entryId}`);
+    expect(listBefore.data?.length).toBe(2);
+
+    const deleted = await fish.ds.deleteAccount();
+    expect(deleted).toEqual({ ok: true, value: undefined });
+
+    const listAfter = await admin().storage.from('scrapbook').list(`${spaceId}/${entryId}`);
+    expect(listAfter.data ?? []).toEqual([]);
+
+    const user = await admin().auth.admin.getUserById(fish.id);
+    expect(user.data.user).toBeNull();
+
+    const signIn = await fish.ds.signIn(fish.email, fish.password);
+    expect(!signIn.ok && signIn.error.reason).toBe('invalid_credentials');
+
+    const turtleSpace = await turtle.ds.getSpace();
+    expect(turtleSpace.ok && turtleSpace.value?.status).toBe('dissolved');
+    const entries = await turtle.ds.client.from('scrapbook_entries').select('id');
+    expect(entries.data).toEqual([]);
+  });
+});

@@ -67,7 +67,7 @@ jobs:
       - run: cargo audit
 
   database:
-    name: Database tests (pgTAP)
+    name: Database and integration tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -77,16 +77,22 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Start local Supabase (database, auth, storage, API)
+      - name: Start local Supabase (database, auth, storage, API, functions)
         run: >-
           pnpm exec supabase start
-          -x realtime,imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor
+          -x realtime,imgproxy,mailpit,studio,logflare,vector,supavisor
       - name: Run pgTAP tests
         run: pnpm exec supabase test db
       - name: Generated DB types are up to date
         run: |
           pnpm exec supabase gen types typescript --local > packages/core/types/db.ts
           git diff --exit-code -- packages/core/types/db.ts
+      - name: Export local Supabase URL and keys for integration tests
+        run: |
+          pnpm exec supabase status -o json > "$RUNNER_TEMP/sb.json"
+          node scripts/ci-supabase-env.mjs "$RUNNER_TEMP/sb.json" >> "$GITHUB_ENV"
+      - name: Integration tests (app code against local Supabase)
+        run: pnpm exec vitest run packages/core/integration
       - name: Upload generated types
         if: always()
         uses: actions/upload-artifact@v7
