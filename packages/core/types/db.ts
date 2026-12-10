@@ -324,6 +324,11 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "invite_code": string,"invite_expires_at": string
             }[]
+                           },
+"take_storage_deletions":
+{ Args: { "max_rows"?: number }; Returns: {
+              "bucket_id": string,"name": string
+            }[]
                            }
           }
           Enums: {

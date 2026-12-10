@@ -52,7 +52,7 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
 
   async function person(name: string) {
     const email = `${name}-${crypto.randomUUID().slice(0, 8)}@example.test`;
-    const password = 'integration-pw-123';
+    const password = `pw-${crypto.randomUUID()}`;
     const created = await admin().auth.admin.createUser({ email, password, email_confirm: true });
     expect(created.error).toBeNull();
     const ds = new SupabaseDataSource({ url: url!, anonKey: anonKey!, storage: memoryStorage() });
