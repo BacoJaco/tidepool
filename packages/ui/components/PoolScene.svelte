@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Profile } from '@tidepool/core';
   import { t } from '@tidepool/core/i18n';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { PoolEngine, type LabelPos, type SceneActor } from '../scene/engine.ts';
   import { KIND_ACCENT, type Kind } from '../scene/sprites.ts';
   import { isAsleep, phaseAt, seasonAt, type Weather } from '../scene/time.ts';
@@ -13,6 +13,7 @@
     shells = 0,
     decor = false,
     onHeart,
+    heartsIn = 0,
   }: {
     me: Profile | null;
     partner: Profile | null;
@@ -22,6 +23,8 @@
     decor?: boolean;
     /** Called when you click yourself (or use the heart button) while paired. */
     onHeart?: () => void;
+    /** Counts up each time a heart arrives from your partner; plays it flying to you. */
+    heartsIn?: number;
   } = $props();
 
   const kindOf = (p: Profile | null): Kind | null =>
@@ -103,6 +106,13 @@
   $effect(() => {
     const state = { actors, phase, season, weather, shells };
     engine?.setState(state);
+  });
+
+  let seenHeartsIn = untrack(() => heartsIn);
+  $effect(() => {
+    if (heartsIn === seenHeartsIn) return;
+    seenHeartsIn = heartsIn;
+    if (me && partner) engine?.sendHeart(partner.userId, me.userId);
   });
 
   /** Pick a whole number of device pixels per art pixel, so the art stays crisp at any scaling. */

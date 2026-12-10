@@ -2,8 +2,10 @@
   import { invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { t } from '@tidepool/core/i18n';
+  import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
-  import { isAsleep } from '@tidepool/ui/scene/time.ts';
+  import Strip from '@tidepool/ui/components/Strip.svelte';
+  import { sceneWeather } from '@tidepool/ui/data/weather.svelte.ts';
   import Icon from '@tidepool/ui/components/Icon.svelte';
   import Look from '@tidepool/ui/components/Look.svelte';
   import { onMount } from 'svelte';
@@ -13,25 +15,21 @@
 
   let vm = $state<PopupViewModel | null>(null);
   let unreachable = $state(false);
-  let now = $state(new Date());
+  let heartsIn = $state(0);
   let bus: Awaited<ReturnType<typeof connectBus>> | null = null;
 
   const partner = $derived(vm?.partner ?? null);
-  const theirTime = $derived.by(() => {
-    if (!partner) return '';
-    try {
-      return new Intl.DateTimeFormat(undefined, {
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZone: partner.timezone,
-      }).format(now);
-    } catch {
-      return '';
-    }
-  });
-  const asleep = $derived(
-    partner ? isAsleep(now, partner.timezone, partner.sleepStart, partner.sleepEnd) : false,
-  );
+
+  async function sendHeart(): Promise<string | null> {
+    if (!bus) return t('popup.offline');
+    const res = await bus.request({ t: 'ping:send' });
+    if (res.ok) return null;
+    return res.error === 'rate_limited'
+      ? t('error.rate_limited')
+      : res.error === 'offline'
+        ? t('error.offline')
+        : t('error.server');
+  }
 
   async function refresh() {
     if (!bus) return;
@@ -53,7 +51,7 @@
       if (e.t === 'vm:update') {
         vm = e.vm;
         unreachable = false;
-      }
+      } else if (e.t === 'heart:in') heartsIn += 1;
     }).then((b) => {
       if (stopped) return b.stop();
       bus = b;
@@ -61,23 +59,18 @@
     });
     void getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
-        if (focused) {
-          now = new Date();
-          void refresh();
-        }
+        if (focused) void refresh();
       })
       .then((off) => offs.push(off));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') hide();
     };
     window.addEventListener('keydown', onKey);
-    const tick = setInterval(() => (now = new Date()), 30_000);
     return () => {
       stopped = true;
       bus?.stop();
       offs.forEach((off) => off());
       window.removeEventListener('keydown', onKey);
-      clearInterval(tick);
     };
   });
 </script>
@@ -97,19 +90,25 @@
   {:else}
     <header>
       {#if partner}
-        <h1>{partner.displayName}</h1>
-        <p class="muted small">
-          {t('popup.theirTime')}: <span class="time">{theirTime}</span>
-          {#if asleep}· {t('popup.asleep')}{/if}
-        </p>
+        <h1 class="sr-only">{partner.displayName}</h1>
+        <Strip me={vm.me} {partner} weather={vm.weather} next={vm.next} />
       {:else}
         <h1>{t('app.name')}</h1>
         <p class="muted small">{t('popup.unpaired')}</p>
       {/if}
     </header>
     <div class="scene">
-      <PoolScene me={vm.me} partner={vm.partner} />
+      <PoolScene
+        me={vm.me}
+        partner={vm.partner}
+        weather={sceneWeather(vm.weather.me)}
+        onHeart={() => void sendHeart()}
+        {heartsIn}
+      />
     </div>
+    {#if partner}
+      <HeartButton onSend={sendHeart} tally={vm.hearts} partnerName={partner.displayName} />
+    {/if}
     {#if vm.offline}<p class="muted small offline">{t('popup.offline')}</p>{/if}
   {/if}
 
@@ -150,9 +149,6 @@
   }
   header p {
     margin: 0;
-  }
-  .time {
-    color: var(--ink);
   }
   .scene {
     border: var(--frame-w) solid transparent;

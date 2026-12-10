@@ -25,4 +25,6 @@ No analytics, tracking, ads or third-party SDKs. All tables live in one Supabase
 | Rate-limit counters                             | Abuse prevention    | `private.rate_limits`                                       | Server only                       | Old windows pruned on use; account deletion  |
 | Pending file deletions (paths only)             | Storage cleanup     | `private.storage_deletions`                                 | Server only                       | When the cleanup job runs                    |
 
+Sent to a third party: the rounded coordinates (no name, account or other data) go to Open-Meteo to fetch current weather, about every 30 minutes while the app runs. City search sends the typed text to Open-Meteo geocoding.
+
 Not stored: location history, "last online", read receipts, typing status, device identifiers, analytics events.

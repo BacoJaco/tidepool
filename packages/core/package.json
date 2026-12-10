@@ -6,7 +6,10 @@
   "exports": {
     ".": "./index.ts",
     "./i18n": "./i18n/index.ts",
-    "./errors": "./errors/index.ts"
+    "./errors": "./errors/index.ts",
+    "./countdown": "./time/countdown.ts",
+    "./weather": "./weather/forecast.ts",
+    "./hearts": "./hearts/hearts.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

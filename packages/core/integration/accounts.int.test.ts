@@ -108,6 +108,45 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(again.ok).toBe(true);
   });
 
+  it('sends hearts, shares events and keeps notification choices', async () => {
+    const { fish, turtle, spaceId } = await pair();
+    const since = new Date(Date.now() - 60_000).toISOString();
+
+    const clientId = crypto.randomUUID();
+    const sent = await fish.ds.sendPing(spaceId, clientId);
+    if (!sent.ok) throw new Error(`sendPing failed: ${sent.error.code}`);
+    expect(sent.value.createdBy).toBe(fish.id);
+    // A retry with the same client id lands once.
+    const retried = await fish.ds.sendPing(spaceId, clientId);
+    expect(retried.ok && retried.value.id).toBe(sent.value.id);
+    const seen = await turtle.ds.listPings(since);
+    expect(seen.ok && seen.value.map((p) => p.id)).toEqual([sent.value.id]);
+
+    const startsAt = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const ev = await turtle.ds.saveEvent(spaceId, { title: 'Visit', startsAt, kind: 'visit' });
+    if (!ev.ok) throw new Error(`saveEvent failed: ${ev.error.code}`);
+    const edited = await fish.ds.saveEvent(
+      spaceId,
+      { title: 'Big visit', startsAt, kind: 'visit' },
+      ev.value.id,
+    );
+    expect(edited.ok && edited.value.title).toBe('Big visit');
+    const listed = await turtle.ds.listEvents();
+    expect(listed.ok && listed.value.map((e) => e.title)).toEqual(['Big visit']);
+    expect((await fish.ds.deleteEvent(ev.value.id)).ok).toBe(true);
+    const after = await turtle.ds.listEvents();
+    expect(after.ok && after.value.length).toBe(0);
+
+    const saved = await fish.ds.saveProfile({
+      ...PROFILE,
+      displayName: 'Fish',
+      notifyPrefs: { heartToast: true, heartSound: false, heartTray: true },
+      quietHours: { start: '22:00', end: '07:30' },
+    });
+    expect(saved.ok && saved.value.notifyPrefs?.heartSound).toBe(false);
+    expect(saved.ok && saved.value.quietHours).toEqual({ start: '22:00', end: '07:30' });
+  });
+
   it('deletes an account, its rows and its photo files', async () => {
     const { fish, turtle, spaceId } = await pair();
 

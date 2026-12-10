@@ -159,3 +159,13 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** panel colours switch with the phase of day where the viewer lives: light glass and dark text at dawn and day, dark glass and light text at dusk and night. Accent colours stay with each person's character. Contrast of text on the page colour is tested at every phase.
 - **Consequences:** no separate light/dark setting for now; the scene and the panels always agree. A manual override can come with the customization work.
+
+## ADR-031: Hearts are sent now or not at all
+
+- **Decision:** a heart is not put in the offline outbox. If it can't be sent, the button says why. Arriving hearts are announced once, using a watermark kept in the cache; on a fresh device or after sign-in, existing hearts only set the watermark.
+- **Consequences:** no late "thinking of you" hours after the moment. A restart or reconnect never replays old notifications.
+
+## ADR-032: Quiet hours silence the desktop notification too
+
+- **Decision:** during quiet hours an arriving heart only animates the tray icon: no Windows notification and no chime. A burst of hearts within a minute makes at most two notifications (the first, then the total).
+- **Consequences:** a heart sent late at night is seen in the tally and the tray, not as a pop-up.

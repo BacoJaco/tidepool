@@ -5,17 +5,22 @@ import {
   type SupportedStorage,
 } from '@supabase/supabase-js';
 import { attempt, err, ok, toAppError, type Result } from '../errors/index.ts';
+import { parseNotifyPrefs, parseQuietHours } from '../profile/prefs.ts';
 import { parseTheme } from '../profile/theme.ts';
 import type { Database } from '../types/db.ts';
 import type {
   Avatar,
   DataSource,
+  EventInput,
+  EventKind,
   Invite,
+  Ping,
   Profile,
   ProfileInput,
   RealtimeStatus,
   Session,
   Space,
+  SpaceEvent,
 } from './types.ts';
 
 export interface SupabaseDataSourceOptions {
@@ -33,6 +38,24 @@ export interface SupabaseDataSourceOptions {
 export const AUTH_STORAGE_KEY = 'tidepool.auth';
 
 type ProfileRow = Database['public']['Tables']['profiles']['Row'];
+type PingRow = Database['public']['Tables']['pings']['Row'];
+type EventRow = Database['public']['Tables']['events']['Row'];
+
+const EVENT_KINDS: readonly EventKind[] = ['visit', 'call', 'date', 'other'];
+
+const toPing = (r: PingRow): Ping => ({
+  id: r.id,
+  createdBy: r.created_by,
+  createdAt: r.created_at,
+});
+
+const toEvent = (r: EventRow): SpaceEvent => ({
+  id: r.id,
+  createdBy: r.created_by,
+  title: r.title,
+  startsAt: r.starts_at,
+  kind: (EVENT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as EventKind) : 'other',
+});
 
 const REALTIME_TABLES = [
   'space_members',
@@ -65,6 +88,8 @@ function toProfile(r: ProfileRow): Profile {
     sleepEnd: hhmm(r.sleep_end),
     tempUnit: r.temp_unit === 'C' ? 'C' : 'F',
     theme: parseTheme(r.theme),
+    notifyPrefs: parseNotifyPrefs(r.notify_prefs),
+    quietHours: parseQuietHours(r.quiet_hours),
   };
 }
 
@@ -208,6 +233,8 @@ export class SupabaseDataSource implements DataSource {
               sleep_end: input.sleepEnd,
               temp_unit: input.tempUnit,
               ...(input.theme ? { theme: { fishBall: input.theme.fishBall } } : {}),
+              ...(input.notifyPrefs ? { notify_prefs: { ...input.notifyPrefs } } : {}),
+              ...(input.quietHours ? { quiet_hours: { ...input.quietHours } } : {}),
             },
             { onConflict: 'user_id' },
           )
@@ -285,6 +312,76 @@ export class SupabaseDataSource implements DataSource {
     // The server already revoked every session; clear this device too.
     await this.client.auth.signOut({ scope: 'local' }).catch(() => undefined);
     return ok(undefined);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hearts and events (RLS limits both to your space; triggers stamp sender and space)
+  // ---------------------------------------------------------------------------
+
+  listPings(since: string): Promise<Result<Ping[]>> {
+    return attempt(async () => {
+      const rows = unwrap(
+        await this.client
+          .from('pings')
+          .select('*')
+          .gte('created_at', since)
+          .order('created_at', { ascending: true })
+          .limit(1000),
+      );
+      return rows.map(toPing);
+    });
+  }
+
+  async sendPing(spaceId: string, clientId: string): Promise<Result<Ping>> {
+    const res = await attempt(async () => {
+      const row = unwrap(
+        await this.client
+          .from('pings')
+          .insert({ space_id: spaceId, client_id: clientId })
+          .select('*')
+          .single(),
+      );
+      return toPing(row);
+    });
+    if (res.ok || res.error.code !== 'conflict') return res;
+    // Already sent (a retry after a lost reply): return the stored heart.
+    return attempt(async () => {
+      const row = unwrap(
+        await this.client.from('pings').select('*').eq('client_id', clientId).single(),
+      );
+      return toPing(row);
+    });
+  }
+
+  listEvents(): Promise<Result<SpaceEvent[]>> {
+    return attempt(async () => {
+      const rows = unwrap(
+        await this.client.from('events').select('*').order('starts_at', { ascending: true }),
+      );
+      return rows.map(toEvent);
+    });
+  }
+
+  saveEvent(spaceId: string, input: EventInput, id?: string): Promise<Result<SpaceEvent>> {
+    const values = { title: input.title.trim(), starts_at: input.startsAt, kind: input.kind };
+    return attempt(async () => {
+      const row = unwrap(
+        id
+          ? await this.client.from('events').update(values).eq('id', id).select('*').single()
+          : await this.client
+              .from('events')
+              .insert({ ...values, space_id: spaceId })
+              .select('*')
+              .single(),
+      );
+      return toEvent(row);
+    });
+  }
+
+  deleteEvent(id: string): Promise<Result<void>> {
+    return attempt(async () => {
+      unwrapMaybe(await this.client.from('events').delete().eq('id', id));
+    });
   }
 
   // ---------------------------------------------------------------------------

@@ -40,6 +40,7 @@ pub fn run() {
                 .args([HIDDEN_ARG])
                 .build(),
         )
+        .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_denylist(&[windows::POPUP])

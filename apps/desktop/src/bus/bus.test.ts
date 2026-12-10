@@ -109,12 +109,72 @@ describe('popupViewModel', () => {
     offline: false,
     lastSyncAt: null,
     error: null,
+    pings: [],
+    events: [],
   };
 
   it('never carries the session or email', () => {
     const vm = popupViewModel(base);
-    expect(vm).toEqual({ status: 'ready', offline: false, me, partner });
+    expect(vm).toEqual({
+      status: 'ready',
+      offline: false,
+      me,
+      partner,
+      hearts: { mine: 0, theirs: 0 },
+      next: null,
+      weather: { me: null, partner: null },
+    });
     expect(JSON.stringify(vm)).not.toContain('secret@example.com');
+  });
+
+  it('adds today’s hearts, the next plan and the weather', () => {
+    const now = new Date('2026-12-10T20:00:00Z');
+    const ping = (createdBy: string, createdAt: string) => ({
+      id: createdAt,
+      createdBy,
+      createdAt,
+    });
+    const vm = popupViewModel(
+      {
+        ...base,
+        me: { ...me, timezone: 'UTC' },
+        pings: [
+          ping('a', '2026-12-10T10:00:00Z'),
+          ping('b', '2026-12-10T11:00:00Z'),
+          ping('b', '2026-12-09T11:00:00Z'),
+        ],
+        events: [
+          {
+            id: 'e1',
+            createdBy: 'a',
+            title: 'Visit',
+            startsAt: '2026-12-20T00:00:00Z',
+            kind: 'visit',
+          },
+          {
+            id: 'e0',
+            createdBy: 'a',
+            title: 'Old',
+            startsAt: '2026-12-01T00:00:00Z',
+            kind: 'call',
+          },
+        ],
+      },
+      {
+        now,
+        weather: { me: null, partner: { tempC: 3, condition: 'snow', isDay: true, fetchedAt: 1 } },
+      },
+    );
+    expect(vm.hearts).toEqual({ mine: 1, theirs: 1 });
+    expect(vm.next).toEqual({ title: 'Visit', startsAt: '2026-12-20T00:00:00Z' });
+    expect(vm.weather.partner?.condition).toBe('snow');
+    // Nothing of that before pairing.
+    expect(
+      popupViewModel({ ...base, partner: null }, { now, weather: vm.weather }).weather,
+    ).toEqual({
+      me: null,
+      partner: null,
+    });
   });
 
   it('says why the scene is empty', () => {

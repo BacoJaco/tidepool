@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Profile, Space } from '../datasource/types.ts';
+import type { Ping, Profile, Space, SpaceEvent } from '../datasource/types.ts';
 import type { OutboxItem, OutboxStore } from '../outbox/outbox.ts';
 
 export interface SyncSnapshot {
@@ -8,6 +8,11 @@ export interface SyncSnapshot {
   readonly partner: Profile | null;
   readonly space: Space | null;
   readonly lastSyncAt: string | null;
+  /** Hearts from the last day (optional: caches from before hearts existed lack it). */
+  readonly pings?: readonly Ping[];
+  readonly events?: readonly SpaceEvent[];
+  /** Newest partner heart already announced; later ones are new. Never replays old toasts. */
+  readonly heartsSeenAt?: string | null;
 }
 
 /** What SyncService needs from the cache. Lets tests use an in-memory version. */

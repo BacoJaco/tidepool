@@ -3,11 +3,24 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { t, type Profile, type SyncService, type SyncState } from '@tidepool/core';
+import { sendNotification } from '@tauri-apps/plugin-notification';
+import {
+  DEFAULT_NOTIFY,
+  DEFAULT_QUIET,
+  HeartBurst,
+  inQuietHours,
+  t,
+  type Profile,
+  type SyncService,
+  type SyncState,
+} from '@tidepool/core';
+import type { CurrentWeather } from '@tidepool/core/weather';
 import { AVATAR_EMOJI } from '@tidepool/ui/tokens';
 import { serveBus } from '../bus/bus.ts';
-import { popupViewModel } from '../bus/view-model.ts';
+import type { BusErrorCode } from '../bus/protocol.ts';
+import { popupViewModel, type PopupExtras } from '../bus/view-model.ts';
 import { tauriTransport } from '../bus/tauri-transport.ts';
+import { playChime } from './chime.ts';
 
 type TrayState = 'idle' | 'unread' | 'heart-incoming' | 'offline' | 'paused-backend';
 
@@ -37,20 +50,46 @@ export function routeHash(route: string): string {
   return `#/${route}`;
 }
 
-export async function startShell(sync: SyncService): Promise<() => void> {
+/** Notification text for a burst of hearts. Never includes anything but who sent them. */
+export function heartToastText(from: Profile | null, total: number, first: boolean): string {
+  const who = AVATAR_EMOJI[from?.avatarId ?? ''] ?? from?.displayName ?? t('app.name');
+  return first ? t('hearts.toastOne', { who }) : t('hearts.toastMany', { who, n: total });
+}
+
+export interface Shell {
+  stop(): void;
+  /** The host keeps the weather fresh; the popup gets it through here. */
+  setWeather(w: PopupExtras['weather']): void;
+}
+
+export async function startShell(sync: SyncService): Promise<Shell> {
   let state: SyncState | null = null;
   let lastTray: TrayState | null = null;
   let lastTip = '';
+  let weather: { me: CurrentWeather | null; partner: CurrentWeather | null } = {
+    me: null,
+    partner: null,
+  };
+  const vm = () => popupViewModel(state ?? sync.state, { weather, now: new Date() });
 
   const server = await serveBus(tauriTransport('popup'), async (req) => {
     switch (req.t) {
       case 'snapshot:get':
-        return state ? { ok: true, data: popupViewModel(state) } : { ok: false, error: 'offline' };
+        return state ? { ok: true, data: vm() } : { ok: false, error: 'offline' };
+      case 'ping:send': {
+        const res = await sync.sendHeart();
+        if (res.ok) return { ok: true, data: null };
+        const code: BusErrorCode =
+          res.error.code === 'offline' || res.error.code === 'rate_limited'
+            ? res.error.code
+            : 'failed';
+        return { ok: false, error: code };
+      }
       case 'window:openMain':
         await invoke('open_main', { route: req.route ?? null });
         return { ok: true, data: null };
       default:
-        // Questions, hearts and the bucket list arrive with those features.
+        // Questions and the bucket list arrive with those features.
         return { ok: false, error: 'unsupported' };
     }
   });
@@ -71,8 +110,34 @@ export async function startShell(sync: SyncService): Promise<() => void> {
 
   const unsub = sync.subscribe((s) => {
     state = s;
-    void server.push({ t: 'vm:update', vm: popupViewModel(s) });
+    void server.push({ t: 'vm:update', vm: vm() });
     refreshTray();
+  });
+
+  // Incoming hearts: tray animation (unless turned off), and outside quiet hours a toast and a
+  // chime. A flurry within a minute becomes one "sent 5 hearts" toast.
+  const burst = new HeartBurst((total, first) => {
+    const me = sync.state.me;
+    const prefs = { ...DEFAULT_NOTIFY, ...me?.notifyPrefs };
+    const quiet = inQuietHours(me?.quietHours ?? DEFAULT_QUIET, new Date(), me?.timezone ?? 'UTC');
+    if (quiet) return;
+    if (prefs.heartToast) {
+      try {
+        sendNotification({
+          title: t('app.name'),
+          body: heartToastText(sync.state.partner, total, first),
+        });
+      } catch {
+        /* notifications unavailable */
+      }
+    }
+    if (prefs.heartSound && first) void playChime();
+  });
+  const offHearts = sync.onHearts(({ count }) => {
+    void server.push({ t: 'heart:in' });
+    const prefs = { ...DEFAULT_NOTIFY, ...sync.state.me?.notifyPrefs };
+    if (prefs.heartTray) void invoke('tray_set_state', { state: 'heart-incoming' });
+    burst.arrive(count);
   });
 
   const offNav = await listen<string>('nav', (e) => {
@@ -88,10 +153,17 @@ export async function startShell(sync: SyncService): Promise<() => void> {
     refreshTray();
   }, 30_000);
 
-  return () => {
-    clearInterval(timer);
-    unsub();
-    offNav();
-    server.stop();
+  return {
+    stop() {
+      clearInterval(timer);
+      unsub();
+      offHearts();
+      offNav();
+      server.stop();
+    },
+    setWeather(w) {
+      weather = w;
+      if (state) void server.push({ t: 'vm:update', vm: vm() });
+    },
   };
 }

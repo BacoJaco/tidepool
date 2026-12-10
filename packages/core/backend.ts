@@ -6,6 +6,7 @@ import { secureStorageAdapter } from './auth/secure-storage.ts';
 import { Outbox } from './outbox/outbox.ts';
 import type { SecureStore } from './platform/index.ts';
 import { SyncService } from './sync/sync-service.ts';
+import { WeatherService } from './weather/forecast.ts';
 
 export interface BackendConfig {
   supabaseUrl: string | undefined;
@@ -22,6 +23,7 @@ export interface BackendConfig {
 export function createBackend(cfg: BackendConfig): {
   ds: DataSource;
   sync: SyncService;
+  weather: WeatherService;
   fake: boolean;
 } {
   let ds: DataSource;
@@ -30,6 +32,7 @@ export function createBackend(cfg: BackendConfig): {
     server.addUser('fish@test.local', 'tidepool-local-dev');
     server.addUser('turtle@test.local', 'tidepool-local-dev');
     server.autoPartnerMs = 3000;
+    server.demoHeartMs = 60_000;
     ds = new FakeDataSource(server);
   } else {
     ds = new SupabaseDataSource({
@@ -46,5 +49,11 @@ export function createBackend(cfg: BackendConfig): {
   // Outbox handlers are registered as features that write offline land.
   const outbox = new Outbox(new DexieOutboxStore(db), {});
   const sync = new SyncService(ds, new DexieSyncCache(db), { outbox });
-  return { ds, sync, fake: ds instanceof FakeDataSource };
+  const weather = new WeatherService({
+    store: {
+      get: async (key) => (await db.kv.get(key))?.value,
+      set: async (key, value) => void (await db.kv.put({ key, value })),
+    },
+  });
+  return { ds, sync, weather, fake: ds instanceof FakeDataSource };
 }

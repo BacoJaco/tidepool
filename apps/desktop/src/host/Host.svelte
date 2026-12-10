@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { t } from '@tidepool/core';
+  import { heartsToday, nextEvent, t } from '@tidepool/core';
+  import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
+  import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
+  import {
+    fromPlaceKey,
+    LiveWeather,
+    placeKey,
+    sceneWeather,
+  } from '@tidepool/ui/data/weather.svelte.ts';
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
@@ -12,10 +20,27 @@
   import DesktopSettings from './DesktopSettings.svelte';
   import { noteState } from './diagnostics.ts';
   import { enableAutostartOnce } from './autostart.ts';
-  import { startShell } from './shell.ts';
+  import { startShell, type Shell } from './shell.ts';
   import TrayTour from './TrayTour.svelte';
 
-  const { sync, fake } = backend;
+  const { sync, fake, weather } = backend;
+  const live = new LiveWeather(weather);
+  const meAt = $derived(placeKey($sync.me));
+  const partnerAt = $derived(placeKey($sync.partner));
+  $effect(() => live.track(fromPlaceKey(meAt), fromPlaceKey(partnerAt)));
+
+  let shell: Shell | null = $state(null);
+  $effect(() => shell?.setWeather({ me: live.me, partner: live.partner }));
+
+  /** Counts hearts from your partner, so the scene can play each one arriving. */
+  let heartsIn = $state(0);
+
+  let now = $state(new Date());
+
+  async function sendHeart(): Promise<string | null> {
+    const res = await sync.sendHeart();
+    return res.ok ? null : res.error.message;
+  }
   const TOUR_KEY = 'tidepool.tourDone';
 
   const readTour = () => {
@@ -46,15 +71,18 @@
     window.addEventListener('online', onResume);
     void sync.start();
     const offNotes = sync.subscribe((s) => noteState(s));
-    let stopShell: (() => void) | null = null;
+    const offHearts = sync.onHearts(() => (heartsIn += 1));
+    const tick = setInterval(() => (now = new Date()), 60_000);
     let unmounted = false;
     if (isTauri()) {
-      void startShell(sync).then((stop) => (unmounted ? stop() : (stopShell = stop)));
+      void startShell(sync).then((s) => (unmounted ? s.stop() : (shell = s)));
       void enableAutostartOnce();
     }
     return () => {
       unmounted = true;
-      stopShell?.();
+      shell?.stop();
+      offHearts();
+      clearInterval(tick);
       offNotes();
       window.removeEventListener('hashchange', onHash);
       window.removeEventListener('focus', onResume);
@@ -62,7 +90,16 @@
     };
   });
 
-  const home = $derived(route !== '/settings');
+  const page = $derived(
+    route === '/settings' ? 'settings' : route === '/events' ? 'events' : 'home',
+  );
+  const home = $derived(page === 'home');
+  const next = $derived(nextEvent($sync.events, now));
+  const tally = $derived(
+    $sync.session && $sync.me
+      ? heartsToday($sync.pings, $sync.session.userId, now, $sync.me.timezone)
+      : null,
+  );
   const ready = $derived($sync.status === 'ready' && !!$sync.me && tourDone);
   const go = (r: string) => (location.hash = '#' + r);
 </script>
@@ -72,7 +109,14 @@
 <Look me={$sync.me} partner={$sync.partner} />
 
 <div class="backdrop">
-  <PoolScene me={$sync.me} partner={$sync.partner} decor={!(ready && home)} />
+  <PoolScene
+    me={$sync.me}
+    partner={$sync.partner}
+    weather={sceneWeather(live.me)}
+    decor={!(ready && home)}
+    onHeart={() => void sendHeart()}
+    {heartsIn}
+  />
 </div>
 
 <div class="layer">
@@ -80,15 +124,20 @@
     {#if !tourDone}
       <TrayTour onDone={finishTour} />
     {:else}
-      <h1 class="sr-only">{home ? t('scene.title') : t('nav.settings')}</h1>
+      <h1 class="sr-only">
+        {home ? t('scene.title') : page === 'events' ? t('events.title') : t('nav.settings')}
+      </h1>
       <div class="top">
         <Strip
           me={$sync.me}
           partner={$sync.partner}
+          weather={{ me: live.me, partner: live.partner }}
+          {next}
           note={$sync.partner ? t('scene.hint') : t('home.comingSoon')}
+          onNext={() => go('/events')}
         />
       </div>
-      {#if !home}
+      {#if page === 'settings'}
         <div class="sheet scroll">
           <SettingsPage
             {sync}
@@ -96,18 +145,27 @@
             version={__APP_VERSION__}
             extra={isTauri() ? desktopSection : undefined}
             extraLabel={t('settings.desktop')}
+            notifications={isTauri()}
           />
+        </div>
+      {:else if page === 'events'}
+        <div class="sheet scroll">
+          <EventsPage {sync} app={$sync} />
         </div>
       {/if}
       <div class="bottom">
+        {#if home && $sync.partner}
+          <HeartButton onSend={sendHeart} {tally} partnerName={$sync.partner.displayName} />
+        {/if}
         <IconNav
           label={t('nav.label')}
-          current={home ? '/home' : '/settings'}
+          current={'/' + page}
           items={[
             { key: '/home', icon: 'home', label: t('nav.home') },
+            { key: '/events', icon: 'calendar', label: t('nav.plans') },
             { key: '/settings', icon: 'settings', label: t('nav.settings') },
           ]}
-          onPick={(k) => go(k === '/settings' && !home ? '/home' : k)}
+          onPick={(k) => go(k === '/' + page && !home ? '/home' : k)}
         />
       </div>
     {/if}
@@ -158,5 +216,8 @@
     bottom: calc(4 * var(--P));
     left: 50%;
     transform: translateX(-50%);
+    display: grid;
+    justify-items: center;
+    gap: calc(4 * var(--P));
   }
 </style>

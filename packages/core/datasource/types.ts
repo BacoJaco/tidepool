@@ -2,8 +2,10 @@
 // another implementation of this interface; nothing in feature code changes.
 
 import type { Result } from '../errors/index.ts';
+import type { NotifyPrefs, QuietHours } from '../profile/prefs.ts';
 import type { ProfileTheme } from '../profile/theme.ts';
 
+export type { NotifyPrefs, QuietHours } from '../profile/prefs.ts';
 export type { ProfileTheme } from '../profile/theme.ts';
 
 export interface Session {
@@ -33,9 +35,12 @@ export interface Profile {
   readonly tempUnit: TempUnit;
   /** Cosmetic choices. Optional because profiles cached before this field existed lack it. */
   readonly theme?: ProfileTheme;
+  /** Notification choices (§11). Optional for the same reason as `theme`. */
+  readonly notifyPrefs?: NotifyPrefs;
+  readonly quietHours?: QuietHours;
 }
 
-/** Leaving `theme` out keeps the stored theme as it is. */
+/** Leaving `theme`, `notifyPrefs` or `quietHours` out keeps the stored value as it is. */
 export type ProfileInput = Omit<Profile, 'userId'>;
 
 export interface Space {
@@ -53,6 +58,30 @@ export interface Invite {
 }
 
 export type RealtimeStatus = 'connected' | 'disconnected';
+
+/** A "thinking of you" heart. */
+export interface Ping {
+  readonly id: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
+}
+
+export type EventKind = 'visit' | 'call' | 'date' | 'other';
+
+/** Something you're both looking forward to: a visit, a call, a date. */
+export interface SpaceEvent {
+  readonly id: string;
+  readonly createdBy: string;
+  readonly title: string;
+  readonly startsAt: string;
+  readonly kind: EventKind;
+}
+
+export interface EventInput {
+  readonly title: string;
+  readonly startsAt: string;
+  readonly kind: EventKind;
+}
 
 export interface DataSource {
   // Auth
@@ -81,6 +110,17 @@ export interface DataSource {
   rotateInvite(): Promise<Result<Invite>>;
   leaveSpace(keepShared: boolean): Promise<Result<void>>;
   deleteAccount(): Promise<Result<void>>;
+
+  // Hearts and events. The server stamps the sender and space and rate-limits hearts.
+  /** Hearts in your space sent at or after `since` (ISO time), oldest first. */
+  listPings(since: string): Promise<Result<Ping[]>>;
+  /** `clientId` makes a retried send land once. Fails with 'rate_limited' past 30 per 10 min. */
+  sendPing(spaceId: string, clientId: string): Promise<Result<Ping>>;
+  /** All events of your space, soonest first. */
+  listEvents(): Promise<Result<SpaceEvent[]>>;
+  /** Creates an event, or updates it when `id` is given. */
+  saveEvent(spaceId: string, input: EventInput, id?: string): Promise<Result<SpaceEvent>>;
+  deleteEvent(id: string): Promise<Result<void>>;
 
   /**
    * Change signals for a space. Each call of `onChange` means "something in `table` changed;
