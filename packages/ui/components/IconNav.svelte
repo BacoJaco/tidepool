@@ -41,8 +41,8 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--hit);
+    height: var(--hit);
     min-height: 0;
     padding: 0;
     border: 0;

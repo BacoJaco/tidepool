@@ -21,13 +21,13 @@
     position: relative;
   }
   .has-speaker {
-    margin-top: calc(10 * var(--P));
-    padding-top: calc(9 * var(--P));
+    margin-top: calc(16 * var(--P));
+    padding-top: calc(16 * var(--P));
   }
   .speaker {
     position: absolute;
     left: calc(4 * var(--P));
-    top: calc(-14 * var(--P));
+    top: calc(-18 * var(--P));
     padding: 0 calc(4 * var(--P));
     color: var(--on-accent);
     border: var(--frame-w) solid transparent;

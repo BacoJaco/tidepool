@@ -25,7 +25,7 @@
     return () => mq.removeEventListener('change', update);
   });
   $effect(() => {
-    document.documentElement.style.setProperty('--P', `${pixelSize(dpr)}px`);
+    document.documentElement.style.setProperty('--P', `${pixelSize(dpr, 1)}px`);
   });
 
   $effect(() => {

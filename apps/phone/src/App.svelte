@@ -141,8 +141,8 @@
   }
   .sheet {
     position: fixed;
-    top: calc(24 * var(--P) + env(safe-area-inset-top));
-    bottom: calc(36 * var(--P) + env(safe-area-inset-bottom));
+    top: calc(36 * var(--P) + env(safe-area-inset-top));
+    bottom: calc(var(--hit) + 14 * var(--P) + env(safe-area-inset-bottom));
     left: var(--space-1);
     right: var(--space-1);
     padding: var(--space-1) 0;

@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { sprite, type Kind } from '../scene/sprites.ts';
 
+  /** `scale` is art pixels (--P) per sprite pixel. */
   let { kind, scale = 3 }: { kind: Kind; scale?: number } = $props();
 
   let src = $state('');
@@ -15,7 +16,14 @@
   });
 </script>
 
-{#if src}<img alt="" {src} width={size.w} height={size.h} />{/if}
+{#if src}
+  <img
+    alt=""
+    {src}
+    style:width="calc({size.w} * var(--P))"
+    style:height="calc({size.h} * var(--P))"
+  />
+{/if}
 
 <style>
   img {

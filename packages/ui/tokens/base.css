@@ -1,5 +1,6 @@
 /* The pixel look (§13), ported from docs/design/tidepool-mockup.html.
-   Everything is drawn at 2 screen pixels per art pixel (--P), with grid-true pixel fonts:
+   Everything is drawn on one pixel grid (--P CSS px per art pixel, about one screen pixel), with
+   grid-true pixel fonts:
    Jersey 10 for text, Jersey 15 for headings, Tiny5 for small print. Colours, frames and the
    light/dark switch come from look/look.ts (applyLook), which follows the time of day; the
    values below are the night look, used until it runs. */
@@ -21,11 +22,13 @@
 }
 
 :root {
-  --P: 2px;
-  --space-1: 8px;
-  --space-2: 16px;
-  --space-3: 24px;
-  --space-4: 32px;
+  --P: 1px;
+  /* Smallest click target: compact with a mouse, finger-sized on touch screens. */
+  --hit: 30px;
+  --space-1: calc(6 * var(--P));
+  --space-2: calc(10 * var(--P));
+  --space-3: calc(16 * var(--P));
+  --space-4: calc(24 * var(--P));
   --font-body: Jersey, ui-monospace, monospace;
   --font-head: JerseyL, ui-monospace, monospace;
   --font-small: Tiny, ui-monospace, monospace;
@@ -34,8 +37,9 @@
   --lh-body: calc(14 * var(--P));
   --fs-head: calc(27 * var(--P));
   --lh-head: calc(21 * var(--P));
-  --fs-small: calc(8 * var(--P));
-  --lh-small: calc(11 * var(--P));
+  /* Tiny5 is drawn at twice the grid so small print stays readable. */
+  --fs-small: calc(16 * var(--P));
+  --lh-small: calc(20 * var(--P));
   --frame-w: calc(3 * var(--P));
   --motion-fast: 120ms;
 
@@ -53,6 +57,11 @@
   --danger: #e0485a;
   --danger-ink: #ffb3bc;
   color-scheme: dark;
+}
+@media (pointer: coarse) {
+  :root {
+    --hit: 44px;
+  }
 }
 :root[data-light='true'] {
   --danger-ink: #a01c32;
@@ -188,7 +197,7 @@ textarea {
   border-image: var(--field) 3 fill / var(--frame-w) stretch;
   border-radius: 0;
   padding: var(--P) calc(4 * var(--P)) calc(2 * var(--P));
-  min-height: 44px;
+  min-height: var(--hit);
   width: 100%;
   max-width: 100%;
 }
@@ -218,7 +227,7 @@ textarea:focus-visible {
 button {
   font: inherit;
   cursor: pointer;
-  min-height: 44px;
+  min-height: var(--hit);
   padding: 0 calc(6 * var(--P)) var(--P);
   color: var(--ink);
   background: none;
@@ -241,7 +250,7 @@ button.link {
   border: 0;
   border-image: none;
   padding: 0;
-  min-height: 32px;
+  min-height: calc(var(--hit) - 8px);
   color: var(--accent-strong);
   text-align: left;
   text-decoration: underline;

@@ -105,7 +105,7 @@
 
 <style>
   .wrap {
-    width: min(560px, 100%);
+    width: min(calc(400 * var(--P)), 100%);
     margin: 0 auto;
   }
   .code {

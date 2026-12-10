@@ -114,6 +114,8 @@ export const en = {
   'settings.account': 'Account',
   'settings.space': 'Space',
   'settings.about': 'About',
+  'profile.groupYou': 'You',
+  'profile.groupPlace': 'Place and time',
   'settings.desktop': 'This PC',
   'settings.autostart': 'Start with Windows',
   'settings.autostartHint': 'Tidepool opens quietly in the tray when you sign in to Windows.',

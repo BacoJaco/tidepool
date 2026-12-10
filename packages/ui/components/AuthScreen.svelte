@@ -112,7 +112,7 @@
 
 <style>
   .wrap {
-    width: min(520px, 100%);
+    width: min(calc(340 * var(--P)), 100%);
     margin: 0 auto;
   }
   .links {

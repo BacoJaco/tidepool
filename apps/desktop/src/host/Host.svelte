@@ -67,6 +67,8 @@
   const go = (r: string) => (location.hash = '#' + r);
 </script>
 
+{#snippet desktopSection()}<DesktopSettings app={$sync} />{/snippet}
+
 <Look me={$sync.me} partner={$sync.partner} />
 
 <div class="backdrop">
@@ -88,11 +90,13 @@
       </div>
       {#if !home}
         <div class="sheet scroll">
-          <SettingsPage {sync} app={$sync} version={__APP_VERSION__}>
-            {#snippet extra()}
-              {#if isTauri()}<DesktopSettings app={$sync} />{/if}
-            {/snippet}
-          </SettingsPage>
+          <SettingsPage
+            {sync}
+            app={$sync}
+            version={__APP_VERSION__}
+            extra={isTauri() ? desktopSection : undefined}
+            extraLabel={t('settings.desktop')}
+          />
         </div>
       {/if}
       <div class="bottom">
@@ -133,11 +137,11 @@
   }
   .sheet {
     position: fixed;
-    top: calc(24 * var(--P));
-    bottom: calc(38 * var(--P));
+    top: calc(36 * var(--P));
+    bottom: calc(var(--hit) + 14 * var(--P));
     left: 50%;
     transform: translateX(-50%);
-    width: min(680px, calc(100% - 2 * var(--space-2)));
+    width: min(calc(540 * var(--P)), calc(100% - 2 * var(--space-2)));
     padding: var(--space-1) 0;
     animation: rise 0.24s steps(6) both;
   }
