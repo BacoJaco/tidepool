@@ -8,7 +8,8 @@
     "./tokens/fish.css": "./tokens/fish.css",
     "./tokens/turtle.css": "./tokens/turtle.css",
     "./tokens": "./tokens/index.ts",
-    "./components/*": "./components/*"
+    "./components/*": "./components/*",
+    "./scene/*": "./scene/*"
   },
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"

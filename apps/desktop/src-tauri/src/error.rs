@@ -9,6 +9,10 @@ pub enum AppError {
     TooLarge,
     #[error("secure store unavailable: {0}")]
     Store(String),
+    #[error("window action failed")]
+    Window,
+    #[error("route not allowed")]
+    BadRoute,
 }
 
 impl AppError {
@@ -17,6 +21,8 @@ impl AppError {
             AppError::KeyNotAllowed => "key_not_allowed",
             AppError::TooLarge => "too_large",
             AppError::Store(_) => "store_unavailable",
+            AppError::Window => "window_failed",
+            AppError::BadRoute => "bad_route",
         }
     }
 }

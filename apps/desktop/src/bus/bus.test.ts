@@ -1,0 +1,127 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Profile, SyncState } from '@tidepool/core';
+import { connectBus, parseRequest, serveBus, type Transport } from './bus.ts';
+import type { BusEvent } from './protocol.ts';
+import { popupViewModel } from './view-model.ts';
+
+/** Two ends of an in-memory channel. Delivery is async, like real events. */
+function pair(): [Transport, Transport] {
+  const subs = {
+    a: new Map<string, Set<(p: unknown) => void>>(),
+    b: new Map<string, Set<(p: unknown) => void>>(),
+  };
+  const end = (me: 'a' | 'b', other: 'a' | 'b'): Transport => ({
+    send: async (event, payload) => {
+      const copy: unknown = JSON.parse(JSON.stringify(payload));
+      queueMicrotask(() => subs[other].get(event)?.forEach((fn) => fn(copy)));
+    },
+    on: async (event, fn) => {
+      const set = subs[me].get(event) ?? new Set();
+      set.add(fn);
+      subs[me].set(event, set);
+      return () => set.delete(fn);
+    },
+  });
+  return [end('a', 'b'), end('b', 'a')];
+}
+
+describe('message bus', () => {
+  it('answers requests from the popup', async () => {
+    const [host, popup] = pair();
+    await serveBus(host, async (req) => ({ ok: true, data: req.t }));
+    const bus = await connectBus(popup, () => {});
+    expect(await bus.request({ t: 'snapshot:get' })).toEqual({ ok: true, data: 'snapshot:get' });
+  });
+
+  it('reports offline when the host does not answer in time', async () => {
+    vi.useFakeTimers();
+    const [, popup] = pair();
+    const bus = await connectBus(popup, () => {}, { timeoutMs: 5000 });
+    const res = bus.request({ t: 'snapshot:get' });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await res).toEqual({ ok: false, error: 'offline' });
+    vi.useRealTimers();
+  });
+
+  it('rejects malformed requests without calling the handler', async () => {
+    const [host, popup] = pair();
+    const handler = vi.fn(async () => ({ ok: true as const, data: null }));
+    await serveBus(host, handler);
+    const bus = await connectBus(popup, () => {});
+    const res = await bus.request({ t: 'window:openMain', route: '../../etc' });
+    expect(res).toEqual({ ok: false, error: 'bad_request' });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('turns a handler crash into an error reply', async () => {
+    const [host, popup] = pair();
+    await serveBus(host, () => Promise.reject(new Error('boom')));
+    const bus = await connectBus(popup, () => {});
+    expect(await bus.request({ t: 'ping:send' })).toEqual({ ok: false, error: 'failed' });
+  });
+
+  it('delivers pushed events and ignores junk', async () => {
+    const [host, popup] = pair();
+    const got: BusEvent[] = [];
+    const server = await serveBus(host, async () => ({ ok: true, data: null }));
+    await connectBus(popup, (e) => got.push(e));
+    await server.push({ t: 'toast', kind: 'ok', msg: 'hi' });
+    await host.send('bus:evt', { t: 'rm -rf' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(got).toEqual([{ t: 'toast', kind: 'ok', msg: 'hi' }]);
+  });
+});
+
+describe('parseRequest', () => {
+  it('accepts known shapes and strips nothing it needs', () => {
+    expect(parseRequest({ t: 'window:openMain', route: 'settings', requestId: '1' })).toEqual({
+      t: 'window:openMain',
+      route: 'settings',
+      requestId: '1',
+    });
+    expect(parseRequest({ t: 'question:submit', body: 'hi', requestId: '2', extra: 1 })).toEqual({
+      t: 'question:submit',
+      body: 'hi',
+      requestId: '2',
+    });
+  });
+
+  it('rejects unknown types, missing ids and oversized bodies', () => {
+    expect(parseRequest({ t: 'nope', requestId: '1' })).toBeNull();
+    expect(parseRequest({ t: 'snapshot:get' })).toBeNull();
+    expect(
+      parseRequest({ t: 'question:submit', body: 'x'.repeat(2001), requestId: '1' }),
+    ).toBeNull();
+    expect(parseRequest(null)).toBeNull();
+  });
+});
+
+describe('popupViewModel', () => {
+  const me = { userId: 'a', displayName: 'A' } as Profile;
+  const partner = { userId: 'b', displayName: 'B' } as Profile;
+  const base: SyncState = {
+    status: 'ready',
+    session: { userId: 'a', email: 'secret@example.com' } as SyncState['session'],
+    me,
+    partner,
+    space: null,
+    realtime: 'connected',
+    offline: false,
+    lastSyncAt: null,
+    error: null,
+  };
+
+  it('never carries the session or email', () => {
+    const vm = popupViewModel(base);
+    expect(vm).toEqual({ status: 'ready', offline: false, me, partner });
+    expect(JSON.stringify(vm)).not.toContain('secret@example.com');
+  });
+
+  it('says why the scene is empty', () => {
+    expect(popupViewModel({ ...base, partner: null }).status).toBe('unpaired');
+    expect(popupViewModel({ ...base, status: 'signedOut', session: null }).status).toBe(
+      'signedOut',
+    );
+    expect(popupViewModel({ ...base, status: 'unavailable' }).offline).toBe(true);
+  });
+});

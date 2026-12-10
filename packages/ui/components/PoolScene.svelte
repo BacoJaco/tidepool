@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { t, type Profile } from '@tidepool/core';
+  import type { Profile } from '@tidepool/core';
+  import { t } from '@tidepool/core/i18n';
   import { onMount } from 'svelte';
   import { PoolEngine, type LabelPos, type SceneActor } from '../scene/engine.ts';
   import { KIND_ACCENT, type Kind } from '../scene/sprites.ts';

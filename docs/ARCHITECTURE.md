@@ -4,16 +4,16 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 ## Status
 
-| Piece                | Path                               | State                                                                                                                         |
-| -------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Desktop host window  | `apps/desktop/src/host`            | Onboarding, home placeholder, settings; owns the backend                                                                      |
-| Desktop popup        | `apps/desktop/src/popup`           | Entry point builds; window created in phase 3                                                                                 |
-| Host⇄popup bus types | `apps/desktop/src/bus/protocol.ts` | Types only                                                                                                                    |
-| Rust core            | `apps/desktop/src-tauri`           | Host window + `secure_store_*` commands (Credential Manager)                                                                  |
-| Phone PWA            | `apps/phone`                       | Onboarding, install guide, password reset, tabs, settings                                                                     |
-| Core                 | `packages/core`                    | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers |
-| UI                   | `packages/ui`                      | Theme tokens, shared screens (auth, profile, pairing, settings, onboarding gate)                                              |
-| Supabase             | `supabase/`                        | Folders only (phase 1)                                                                                                        |
+| Piece               | Path                     | State                                                                                                                                                       |
+| ------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop host window | `apps/desktop/src/host`  | Onboarding, beach scene, settings (+ start with Windows, diagnostics); owns the backend; serves the popup and drives the tray                               |
+| Desktop popup       | `apps/desktop/src/popup` | Partner's name and local time, the beach scene, Open / Settings / Quit; data only through the bus                                                           |
+| Host⇄popup bus      | `apps/desktop/src/bus`   | Typed requests (5 s timeout → offline) and pushed view-model updates over Tauri events                                                                      |
+| Rust core           | `apps/desktop/src-tauri` | Tray (icon states, tooltip), popup window, single instance, autostart, window state, rotating logs, `secure_store_*`, `tray_set_*`, `open_main`, `app_quit` |
+| Phone PWA           | `apps/phone`             | Onboarding, install guide, password reset, tabs, settings                                                                                                   |
+| Core                | `packages/core`          | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers                               |
+| UI                  | `packages/ui`            | Theme tokens, shared screens (auth, profile, pairing, settings, onboarding gate)                                                                            |
+| Supabase            | `supabase/`              | Folders only (phase 1)                                                                                                                                      |
 
 ## Rules
 
@@ -41,3 +41,13 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 - `packages/ui/scene`: `world.ts` builds the static beach once per size, season, weather and lighting; `engine.ts` (`PoolEngine`) draws water, characters, hearts, weather and light every frame (~30 fps, paused while the window is hidden); `sprites.ts` holds the pixel art; `time.ts` works out phase of day, season and sleep.
 - `PoolScene.svelte` turns `me`/`partner` profiles into scene actors, picks a whole-number pixel scale, overlays name tags as HTML, and handles clicks (yourself: send a heart; partner: a gentle poke). A hidden text description covers screen readers.
 - The fish's water ball (`theme.fishBall`) follows the turtle a short gap behind it, within a lane on the sand.
+
+## Desktop shell
+
+- **Tray:** right-click toggles the popup beside the icon (above a bottom taskbar, below a top one, kept inside the work area; bottom-right corner if the icon position is unknown). Left-click shows the main window. Icon states (idle, unread dot, dimmed offline, "!" for a paused server, a floating heart) are drawn from the app icon in Rust (`tray_icons.rs`). The host sets the state and a tooltip with the partner's local time, checked every 30 s.
+- **Popup:** created on first use, then hidden and reused. Hides on blur and Esc. A tray click right after a blur-hide doesn't reopen it, so a second right-click closes it.
+- **Main window:** closing hides it. A second launch focuses it (single instance). Size and position are remembered (not visibility). Launched with `--hidden` by the autostart entry, so a login start only shows the tray.
+- **Start with Windows:** turned on once on the first run of an installed build, then only the Settings toggle changes it. Dev builds never register it.
+- **Sleep:** a gap of over 90 s between the host's 30 s ticks means the PC slept, so it refreshes everything.
+- **Logs:** `%LOCALAPPDATA%\com.tidepool.app\logs\tidepool.log`, 1 MB per file, last 5 kept. Lifecycle events and error codes only. "Copy diagnostics" in Settings copies the version, Windows version, sync status, last sync time and recent error codes.
+- **Popup isolation:** its capability allows only events, hiding itself, `open_main` and `app_quit` (Quit must work even if the host is stuck). ESLint blocks server, cache and host imports in popup and bus code, and CI scans the built popup bundle for the server client (`scripts/check-popup-bundle.mjs`).

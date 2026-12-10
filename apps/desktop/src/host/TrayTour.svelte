@@ -13,6 +13,7 @@
         <li>{t('tour.right')}</li>
         <li>{t('tour.left')}</li>
         <li>{t('tour.close')}</li>
+        <li>{t('tour.autostart')}</li>
       </ul>
       <button class="primary" type="button" onclick={onDone}>{t('tour.done')}</button>
     </div>

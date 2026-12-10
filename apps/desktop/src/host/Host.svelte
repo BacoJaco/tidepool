@@ -5,7 +5,12 @@
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
   import { themeForAvatar } from '@tidepool/ui/tokens';
   import { onMount } from 'svelte';
+  import { isTauri } from '../platform/secure-store.ts';
   import { backend } from './backend.ts';
+  import DesktopSettings from './DesktopSettings.svelte';
+  import { noteState } from './diagnostics.ts';
+  import { enableAutostartOnce } from './autostart.ts';
+  import { startShell } from './shell.ts';
   import TrayTour from './TrayTour.svelte';
 
   const { sync, fake } = backend;
@@ -38,7 +43,17 @@
     window.addEventListener('focus', onResume);
     window.addEventListener('online', onResume);
     void sync.start();
+    const offNotes = sync.subscribe((s) => noteState(s));
+    let stopShell: (() => void) | null = null;
+    let unmounted = false;
+    if (isTauri()) {
+      void startShell(sync).then((stop) => (unmounted ? stop() : (stopShell = stop)));
+      void enableAutostartOnce();
+    }
     return () => {
+      unmounted = true;
+      stopShell?.();
+      offNotes();
       window.removeEventListener('hashchange', onHash);
       window.removeEventListener('focus', onResume);
       window.removeEventListener('online', onResume);
@@ -64,7 +79,11 @@
       </nav>
       <main>
         {#if route === '/settings'}
-          <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
+          <SettingsPage {sync} app={$sync} version={__APP_VERSION__}>
+            {#snippet extra()}
+              {#if isTauri()}<DesktopSettings app={$sync} />{/if}
+            {/snippet}
+          </SettingsPage>
         {:else}
           <div class="home">
             <h1 class="sr-only">{t('scene.title')}</h1>
