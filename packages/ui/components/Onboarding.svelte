@@ -21,10 +21,10 @@
   );
 </script>
 
-{#if demo}<p class="demo small" role="status">{t('app.demoMode')}</p>{/if}
+{#if demo}<p class="demo small glass" role="status">{t('app.demoMode')}</p>{/if}
 
 {#if app.status === 'loading'}
-  <p class="center muted" aria-busy="true">{t('common.loading')}</p>
+  <p class="center muted glass" aria-busy="true">{t('common.loading')}</p>
 {:else if app.status === 'signedOut'}
   <div class="screen"><AuthScreen {sync} /></div>
 {:else if app.status === 'unavailable'}
@@ -40,7 +40,7 @@
 {:else if !app.me || !paired}
   {#if !app.me}
     <div class="screen narrow">
-      <Card>
+      <Card speaker={t('app.name')}>
         <div class="stack">
           <h1>{t('profile.title')}</h1>
           <p class="muted small">{t('profile.subtitle')}</p>
@@ -51,7 +51,7 @@
   {:else}
     <div class="screen"><PairScreen {sync} space={app.space} /></div>
   {/if}
-  <footer class="row small">
+  <footer class="row small glass">
     {#if app.session}<span class="muted">
         {t('settings.signedInAs', { email: app.session.email })}
       </span>{/if}
@@ -84,21 +84,24 @@
     width: min(520px, 100%);
   }
   .center {
-    text-align: center;
-    padding: var(--space-4);
+    width: fit-content;
+    margin: 40vh auto 0;
   }
   .demo {
+    position: fixed;
+    z-index: 5;
+    top: calc(22 * var(--P) + env(safe-area-inset-top));
+    right: var(--space-1);
     margin: 0;
-    padding: 6px var(--space-2);
-    text-align: center;
-    background: var(--surface-2);
-    color: var(--text-muted);
+    white-space: nowrap;
+    pointer-events: none;
   }
   footer {
     justify-content: center;
     gap: var(--space-2);
-    padding: 0 var(--space-2) var(--space-3);
-    margin-top: calc(-1 * var(--space-4));
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--space-2));
+    margin: calc(-1 * var(--space-2)) auto var(--space-3);
   }
   .banner {
     margin: var(--space-2);

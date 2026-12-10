@@ -3,7 +3,9 @@
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
-  import { themeForAvatar } from '@tidepool/ui/tokens';
+  import IconNav from '@tidepool/ui/components/IconNav.svelte';
+  import Look from '@tidepool/ui/components/Look.svelte';
+  import Strip from '@tidepool/ui/components/Strip.svelte';
   import { onMount } from 'svelte';
   import { isTauri } from '../platform/secure-store.ts';
   import { backend } from './backend.ts';
@@ -60,90 +62,97 @@
     };
   });
 
-  $effect(() => {
-    document.body.dataset.theme = themeForAvatar($sync.me?.avatarId);
-  });
+  const home = $derived(route !== '/settings');
+  const ready = $derived($sync.status === 'ready' && !!$sync.me && tourDone);
+  const go = (r: string) => (location.hash = '#' + r);
 </script>
 
-<Onboarding {sync} app={$sync} demo={fake}>
-  {#if !tourDone}
-    <TrayTour onDone={finishTour} />
-  {:else}
-    <div class="shell">
-      <nav aria-label="Main">
-        <span class="pixel brand">{t('app.name')}</span>
-        <a href="#/home" aria-current={route === '/home' ? 'page' : undefined}>{t('nav.home')}</a>
-        <a href="#/settings" aria-current={route === '/settings' ? 'page' : undefined}>
-          {t('nav.settings')}
-        </a>
-      </nav>
-      <main>
-        {#if route === '/settings'}
+<Look me={$sync.me} partner={$sync.partner} />
+
+<div class="backdrop">
+  <PoolScene me={$sync.me} partner={$sync.partner} decor={!(ready && home)} />
+</div>
+
+<div class="layer">
+  <Onboarding {sync} app={$sync} demo={fake}>
+    {#if !tourDone}
+      <TrayTour onDone={finishTour} />
+    {:else}
+      <h1 class="sr-only">{home ? t('scene.title') : t('nav.settings')}</h1>
+      <div class="top">
+        <Strip
+          me={$sync.me}
+          partner={$sync.partner}
+          note={$sync.partner ? t('scene.hint') : t('home.comingSoon')}
+        />
+      </div>
+      {#if !home}
+        <div class="sheet scroll">
           <SettingsPage {sync} app={$sync} version={__APP_VERSION__}>
             {#snippet extra()}
               {#if isTauri()}<DesktopSettings app={$sync} />{/if}
             {/snippet}
           </SettingsPage>
-        {:else}
-          <div class="home">
-            <h1 class="sr-only">{t('scene.title')}</h1>
-            <div class="pool"><PoolScene me={$sync.me} partner={$sync.partner} /></div>
-            <p class="muted small">
-              {#if $sync.partner}{t('home.paired', { name: $sync.partner.displayName })}
-                {t('scene.hint')}{:else}{t('home.comingSoon')}{/if}
-            </p>
-          </div>
-        {/if}
-      </main>
-    </div>
-  {/if}
-</Onboarding>
+        </div>
+      {/if}
+      <div class="bottom">
+        <IconNav
+          label={t('nav.label')}
+          current={home ? '/home' : '/settings'}
+          items={[
+            { key: '/home', icon: 'home', label: t('nav.home') },
+            { key: '/settings', icon: 'settings', label: t('nav.settings') },
+          ]}
+          onPick={(k) => go(k === '/settings' && !home ? '/home' : k)}
+        />
+      </div>
+    {/if}
+  </Onboarding>
+</div>
 
 <style>
-  .shell {
-    display: grid;
-    grid-template-columns: 200px 1fr;
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+  .layer {
+    position: relative;
+    z-index: 1;
     min-height: 100vh;
+    pointer-events: none;
   }
-  nav {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-3) var(--space-2);
-    background: var(--surface-1);
-    border-right: 1px solid color-mix(in srgb, var(--metal) 20%, transparent);
+  .layer > :global(*) {
+    pointer-events: auto;
   }
-  nav a {
-    color: var(--text-muted);
-    text-decoration: none;
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
+  .top {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
   }
-  nav a[aria-current='page'] {
-    background: var(--surface-2);
-    color: var(--accent);
+  .sheet {
+    position: fixed;
+    top: calc(24 * var(--P));
+    bottom: calc(38 * var(--P));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(680px, calc(100% - 2 * var(--space-2)));
+    padding: var(--space-1) 0;
+    animation: rise 0.24s steps(6) both;
   }
-  .brand {
-    color: var(--accent);
-    font-size: var(--fs-20);
-    margin-bottom: var(--space-2);
+  @keyframes rise {
+    from {
+      transform: translate(-50%, 48px);
+    }
+    to {
+      transform: translateX(-50%);
+    }
   }
-  main {
-    padding: var(--space-4);
-    overflow: auto;
-  }
-  .home {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    height: calc(100vh - 2 * var(--space-4));
-    min-height: 320px;
-  }
-  .pool {
-    flex: 1;
-    min-height: 0;
-  }
-  .home p {
-    margin: 0;
+  .bottom {
+    position: fixed;
+    bottom: calc(4 * var(--P));
+    left: 50%;
+    transform: translateX(-50%);
   }
 </style>

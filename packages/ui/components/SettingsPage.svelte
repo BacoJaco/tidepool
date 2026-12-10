@@ -3,6 +3,7 @@
   import AccountSettings from './AccountSettings.svelte';
   import CharacterSettings from './CharacterSettings.svelte';
   import Card from './Card.svelte';
+  import Icon from './Icon.svelte';
   import ProfileForm from './ProfileForm.svelte';
   import type { Snippet } from 'svelte';
 
@@ -21,7 +22,10 @@
 </script>
 
 <div class="stack page">
-  <h1>{t('settings.title')}</h1>
+  <header class="glass head">
+    <Icon name="settings" />
+    <h2>{t('settings.title')}</h2>
+  </header>
 
   <Card>
     <section class="stack" aria-labelledby="profile-h">
@@ -64,7 +68,11 @@
     margin: 0 auto;
     gap: var(--space-3);
   }
-  a {
-    color: var(--accent);
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    width: fit-content;
+    color: var(--accent-strong);
   }
 </style>

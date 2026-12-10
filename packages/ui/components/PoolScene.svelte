@@ -11,12 +11,15 @@
     partner,
     weather = 'clear',
     shells = 0,
+    decor = false,
     onHeart,
   }: {
     me: Profile | null;
     partner: Profile | null;
     weather?: Weather;
     shells?: number;
+    /** A backdrop only: no name tags and no clicks. */
+    decor?: boolean;
     /** Called when you click yourself (or use the heart button) while paired. */
     onHeart?: () => void;
   } = $props();
@@ -95,8 +98,11 @@
     ].join(' '),
   );
 
+  // Read the state before touching the engine, so this effect tracks it even while the engine
+  // is still being created.
   $effect(() => {
-    engine?.setState({ actors, phase, season, weather, shells });
+    const state = { actors, phase, season, weather, shells };
+    engine?.setState(state);
   });
 
   /** Pick a whole number of device pixels per art pixel, so the art stays crisp at any scaling. */
@@ -151,8 +157,8 @@
   });
 </script>
 
-<div class="scene" bind:this={box}>
-  <p class="sr-only">{description}</p>
+<div class="scene" class:decor bind:this={box}>
+  {#if !decor}<p class="sr-only">{description}</p>{/if}
   <div class="stage" style:width="{css.w}px" style:height="{css.h}px">
     <canvas
       aria-hidden="true"
@@ -162,9 +168,9 @@
       onmousemove={(e) => (hot = !!engine?.actorAt(...artPoint(e)))}
       onmouseleave={() => (hot = false)}
     ></canvas>
-    {#each tags as { l, x, y } (l.id)}
+    {#each decor ? [] : tags as { l, x, y } (l.id)}
       <span
-        class="tag pixel"
+        class="tag small"
         aria-hidden="true"
         bind:offsetWidth={
           () => tagSize[l.id]?.w ?? 0, (w) => (tagSize[l.id] = { w, h: tagSize[l.id]?.h ?? 0 })
@@ -180,7 +186,7 @@
       </span>
     {/each}
   </div>
-  {#if me && partner}
+  {#if me && partner && !decor}
     <button class="sr-only" onclick={sendHeart}>{t('scene.heart')}</button>
   {/if}
 </div>
@@ -194,8 +200,10 @@
     height: 100%;
     min-height: 160px;
     overflow: hidden;
-    border-radius: var(--radius-md);
-    background: #2e72bc;
+    background: var(--page);
+  }
+  .decor canvas {
+    pointer-events: none;
   }
   .stage {
     position: relative;
@@ -212,13 +220,10 @@
   .tag {
     position: absolute;
     transform: translateY(-100%);
-    padding: 1px 4px;
-    font-size: var(--fs-12);
-    line-height: 1.2;
+    padding: 0 calc(3 * var(--P));
     white-space: nowrap;
     color: #fff;
     background: var(--c);
-    border-radius: 2px;
     pointer-events: none;
   }
 </style>

@@ -4,7 +4,8 @@
   import { t } from '@tidepool/core/i18n';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import { isAsleep } from '@tidepool/ui/scene/time.ts';
-  import { themeForAvatar } from '@tidepool/ui/tokens';
+  import Icon from '@tidepool/ui/components/Icon.svelte';
+  import Look from '@tidepool/ui/components/Look.svelte';
   import { onMount } from 'svelte';
   import { connectBus } from '../bus/bus.ts';
   import type { PopupViewModel } from '../bus/protocol.ts';
@@ -45,10 +46,6 @@
   const openMain = (route?: string) => void invoke('open_main', { route: route ?? null });
   const quit = () => void invoke('app_quit');
 
-  $effect(() => {
-    document.body.dataset.theme = themeForAvatar(vm?.me?.avatarId);
-  });
-
   onMount(() => {
     let stopped = false;
     const offs: (() => void)[] = [];
@@ -85,6 +82,8 @@
   });
 </script>
 
+<Look me={vm?.me ?? null} partner={vm?.partner ?? null} />
+
 <main class="panel">
   {#if unreachable}
     <div class="message stack">
@@ -98,13 +97,13 @@
   {:else}
     <header>
       {#if partner}
-        <h1 class="pixel">{partner.displayName}</h1>
+        <h1>{partner.displayName}</h1>
         <p class="muted small">
           {t('popup.theirTime')}: <span class="time">{theirTime}</span>
           {#if asleep}· {t('popup.asleep')}{/if}
         </p>
       {:else}
-        <h1 class="pixel">{t('app.name')}</h1>
+        <h1>{t('app.name')}</h1>
         <p class="muted small">{t('popup.unpaired')}</p>
       {/if}
     </header>
@@ -116,8 +115,17 @@
 
   <footer>
     <button class="primary" onclick={() => openMain()}>{t('popup.open')}</button>
-    <button onclick={() => openMain('settings')}>{t('popup.settings')}</button>
-    <button class="link" onclick={quit}>{t('popup.quit')}</button>
+    <button
+      class="icon"
+      title={t('popup.settings')}
+      aria-label={t('popup.settings')}
+      onclick={() => openMain('settings')}
+    >
+      <Icon name="settings" />
+    </button>
+    <button class="icon quit" title={t('popup.quit')} aria-label={t('popup.quit')} onclick={quit}>
+      <Icon name="close" />
+    </button>
   </footer>
 </main>
 
@@ -134,20 +142,21 @@
     flex-direction: column;
     gap: var(--space-2);
     padding: var(--space-2);
-    background: var(--surface-1);
-    border: 1px solid color-mix(in srgb, var(--metal) 40%, transparent);
-    border-radius: var(--radius-md);
   }
   header h1 {
-    margin: 0;
-    color: var(--accent);
-    font-size: var(--fs-20);
+    font-family: var(--font-body);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
   }
   header p {
     margin: 0;
   }
   .time {
-    color: var(--text);
+    color: var(--ink);
+  }
+  .scene {
+    border: var(--frame-w) solid transparent;
+    border-image: var(--field) 3 fill / var(--frame-w) stretch;
   }
   .scene {
     flex: 1;
@@ -168,7 +177,13 @@
     gap: var(--space-1);
     align-items: center;
   }
-  footer .link {
-    margin-left: auto;
+  footer .primary {
+    flex: 1;
+  }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    padding: 0;
   }
 </style>

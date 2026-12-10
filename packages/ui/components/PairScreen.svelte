@@ -48,13 +48,13 @@
 
 <div class="wrap stack">
   {#if space}
-    <Card>
+    <Card speaker={t('app.name')}>
       <div class="stack">
         <h2>{t('pair.waiting.title')}</h2>
         {#if space.inviteCode && !expired}
           <p class="muted">{t('pair.waiting.body', { when: when(space.inviteExpiresAt!) })}</p>
           <div class="row">
-            <output class="code pixel" aria-label="Invite code">{pretty(space.inviteCode)}</output>
+            <output class="code" aria-label="Invite code">{pretty(space.inviteCode)}</output>
             <button type="button" onclick={copy}>
               {copied ? t('common.copied') : t('common.copy')}
             </button>
@@ -67,7 +67,7 @@
       </div>
     </Card>
   {:else}
-    <header class="stack">
+    <header class="stack panel">
       <h1>{t('pair.title')}</h1>
       <p class="muted">{t('pair.subtitle')}</p>
     </header>
@@ -84,7 +84,7 @@
       <form class="stack" onsubmit={join}>
         <h2>{t('pair.join.title')}</h2>
         <input
-          class="code-input pixel"
+          class="code-input"
           aria-label={t('pair.join.title')}
           placeholder={t('pair.join.placeholder')}
           autocomplete="off"
@@ -105,20 +105,21 @@
 
 <style>
   .wrap {
-    width: min(460px, 100%);
+    width: min(560px, 100%);
     margin: 0 auto;
   }
   .code {
-    font-size: var(--fs-28);
-    letter-spacing: 0.08em;
-    color: var(--accent);
-    padding: 8px 12px;
-    background: var(--surface-2);
-    border-radius: var(--radius-sm);
+    font-family: var(--font-head);
+    font-size: var(--fs-head);
+    line-height: var(--lh-head);
+    letter-spacing: var(--P);
+    color: var(--accent-strong);
+    padding: 0 calc(6 * var(--P)) var(--P);
+    border: var(--frame-w) solid transparent;
+    border-image: var(--field) 3 fill / var(--frame-w) stretch;
   }
   .code-input {
-    font-size: var(--fs-20);
-    letter-spacing: 0.1em;
+    letter-spacing: var(--P);
     text-transform: uppercase;
   }
 </style>

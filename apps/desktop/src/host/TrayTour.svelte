@@ -6,7 +6,7 @@
 </script>
 
 <div class="screen">
-  <Card>
+  <Card speaker={t('app.name')}>
     <div class="stack">
       <h1>{t('tour.title')}</h1>
       <ul class="stack">
@@ -23,6 +23,8 @@
 <style>
   .screen {
     min-height: 100vh;
+    width: min(560px, 100%);
+    margin: 0 auto;
     display: grid;
     place-items: center;
     padding: var(--space-3);

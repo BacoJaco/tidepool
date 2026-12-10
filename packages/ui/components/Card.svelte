@@ -1,19 +1,36 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  let { children }: { children: Snippet } = $props();
+  let {
+    children,
+    speaker,
+  }: {
+    children: Snippet;
+    /** A name tab on the top edge, like a game's dialogue box. */
+    speaker?: string;
+  } = $props();
 </script>
 
-<section class="card">
+<section class="card panel" class:has-speaker={!!speaker}>
+  {#if speaker}<span class="speaker small">{speaker}</span>{/if}
   {@render children()}
 </section>
 
 <style>
   .card {
-    background: var(--surface-1);
-    border: 1px solid color-mix(in srgb, var(--metal) 35%, transparent);
-    border-radius: var(--radius-md);
-    padding: var(--space-3);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--metal) 15%, transparent);
+    position: relative;
+  }
+  .has-speaker {
+    margin-top: calc(10 * var(--P));
+    padding-top: calc(9 * var(--P));
+  }
+  .speaker {
+    position: absolute;
+    left: calc(4 * var(--P));
+    top: calc(-14 * var(--P));
+    padding: 0 calc(4 * var(--P));
+    color: var(--on-accent);
+    border: var(--frame-w) solid transparent;
+    border-image: var(--btn) 3 fill / var(--frame-w) stretch;
   }
 </style>

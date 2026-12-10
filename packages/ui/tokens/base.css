@@ -1,47 +1,95 @@
-/* §13.2 base language. Theme colors come from fish.css / turtle.css via [data-theme]. */
+/* The pixel look (§13), ported from docs/design/tidepool-mockup.html.
+   Everything is drawn at 2 screen pixels per art pixel (--P), with grid-true pixel fonts:
+   Jersey 10 for text, Jersey 15 for headings, Tiny5 for small print. Colours, frames and the
+   light/dark switch come from look/look.ts (applyLook), which follows the time of day; the
+   values below are the night look, used until it runs. */
+
+@font-face {
+  font-family: Jersey;
+  src: url('./fonts/Jersey10.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: JerseyL;
+  src: url('./fonts/Jersey15.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: Tiny;
+  src: url('./fonts/Tiny5.woff2') format('woff2');
+  font-display: block;
+}
+
 :root {
+  --P: 2px;
   --space-1: 8px;
   --space-2: 16px;
   --space-3: 24px;
   --space-4: 32px;
-  --radius-sm: 12px;
-  --radius-md: 16px;
+  --font-body: Jersey, ui-monospace, monospace;
+  --font-head: JerseyL, ui-monospace, monospace;
+  --font-small: Tiny, ui-monospace, monospace;
+  /* One font pixel = one art pixel = --P screen pixels. */
+  --fs-body: calc(18.6667 * var(--P));
+  --lh-body: calc(14 * var(--P));
+  --fs-head: calc(27 * var(--P));
+  --lh-head: calc(21 * var(--P));
+  --fs-small: calc(8 * var(--P));
+  --lh-small: calc(11 * var(--P));
+  --frame-w: calc(3 * var(--P));
   --motion-fast: 120ms;
-  --motion-base: 200ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --font-pixel: 'Pixelify Sans', ui-monospace, monospace;
-  --font-body: 'Manrope', system-ui, sans-serif;
-  --fs-12: 12px;
-  --fs-14: 14px;
-  --fs-16: 16px;
-  --fs-20: 20px;
-  --fs-28: 28px;
-  --fs-40: 40px;
+
+  --page: #0b0d1a;
+  --glass: rgba(14, 20, 46, 0.66);
+  --panel: rgba(12, 16, 38, 0.9);
+  --ink: #eeedf7;
+  --ink-soft: #b4b3cc;
+  --rule: rgba(200, 205, 255, 0.2);
+  --accent: #a98bff;
+  --accent-strong: #a98bff;
+  --on-accent: #241634;
+  --partner: #e57ca2;
+  --partner-soft: color-mix(in srgb, #f6a5c0 35%, transparent);
+  --danger: #e0485a;
+  --danger-ink: #ffb3bc;
   color-scheme: dark;
+}
+:root[data-light='true'] {
+  --danger-ink: #a01c32;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+  min-width: 0;
 }
 
 html,
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--page);
+  color: var(--ink);
   font-family: var(--font-body);
-  font-size: var(--fs-16);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 400;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--P) solid var(--accent-strong);
+  outline-offset: var(--P);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .pixel {
-  font-family: var(--font-pixel);
+  font-family: var(--font-head);
   image-rendering: pixelated;
 }
 
@@ -55,21 +103,50 @@ body {
   }
 }
 
-/* ---- Shared controls ---------------------------------------------------- */
+/* ---- Type ----------------------------------------------------------------- */
 
 h1,
 h2,
 h3 {
   margin: 0;
-  font-weight: 600;
+  font-weight: 400;
 }
+h1 {
+  font-family: var(--font-head);
+  font-size: var(--fs-head);
+  line-height: var(--lh-head);
+  color: var(--accent-strong);
+}
+h2,
+h3 {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--accent-strong);
+}
+p {
+  margin: 0;
+}
+.small,
+small {
+  font-family: var(--font-small);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.muted {
+  color: var(--ink-soft);
+}
+a {
+  color: var(--accent-strong);
+  text-underline-offset: var(--P);
+}
+
+/* ---- Layout helpers ------------------------------------------------------- */
 
 .stack {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
-
 .row {
   display: flex;
   gap: var(--space-1);
@@ -77,105 +154,117 @@ h3 {
   flex-wrap: wrap;
 }
 
-.muted {
-  color: var(--text-muted);
+/* ---- Panels --------------------------------------------------------------- */
+
+/* A translucent panel with a pixel outline. */
+.glass {
+  border: var(--frame-w) solid transparent;
+  border-image: var(--frame) 3 fill / var(--frame-w) stretch;
+  padding: calc(3 * var(--P)) calc(5 * var(--P)) calc(4 * var(--P));
+}
+/* The same, nearly opaque, for cards with forms and longer text. */
+.panel {
+  border: var(--frame-w) solid transparent;
+  border-image: var(--panel-frame, var(--frame)) 3 fill / var(--frame-w) stretch;
+  padding: calc(5 * var(--P)) calc(7 * var(--P)) calc(6 * var(--P));
 }
 
-.small {
-  font-size: var(--fs-14);
-}
+/* ---- Controls ------------------------------------------------------------- */
 
 label.field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: var(--fs-14);
-  color: var(--text-muted);
+  gap: var(--P);
+  color: var(--ink-soft);
 }
 
 input,
 select,
 textarea {
   font: inherit;
-  color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid color-mix(in srgb, var(--metal) 25%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  color: var(--ink);
+  background: none;
+  border: var(--frame-w) solid transparent;
+  border-image: var(--field) 3 fill / var(--frame-w) stretch;
+  border-radius: 0;
+  padding: var(--P) calc(4 * var(--P)) calc(2 * var(--P));
   min-height: 44px;
+  width: 100%;
+  max-width: 100%;
 }
-
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+select option {
+  background: var(--page);
+  color: var(--ink);
+}
+input[type='time'],
+input[type='radio'],
+input[type='checkbox'] {
+  width: auto;
+  min-height: 0;
+  accent-color: var(--accent-strong);
+}
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--P) solid var(--accent-strong);
+  outline-offset: var(--P);
 }
 
 button {
   font: inherit;
   cursor: pointer;
   min-height: 44px;
-  padding: 10px 16px;
-  border-radius: var(--radius-sm);
-  border: 1px solid color-mix(in srgb, var(--metal) 35%, transparent);
-  background: var(--surface-2);
-  color: var(--text);
-  transition:
-    background var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
+  padding: 0 calc(6 * var(--P)) var(--P);
+  color: var(--ink);
+  background: none;
+  border: var(--frame-w) solid transparent;
+  border-image: var(--frame) 3 fill / var(--frame-w) stretch;
+  border-radius: 0;
 }
-
-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--surface-2) 80%, var(--accent));
-}
-
 button:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(var(--P));
 }
-
 button:disabled {
   opacity: 0.55;
   cursor: default;
 }
-
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent-strong);
-  color: var(--bg);
-  font-weight: 600;
+  color: var(--on-accent);
+  border-image: var(--btn) 3 fill / var(--frame-w) stretch;
 }
-
-button.primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-}
-
 button.link {
-  background: none;
-  border: none;
-  padding: 4px 0;
+  border: 0;
+  border-image: none;
+  padding: 0;
   min-height: 32px;
-  color: var(--accent);
+  color: var(--accent-strong);
+  text-align: left;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--P);
 }
-
 button.danger {
-  border-color: #d9737a;
-  color: #ffb3b8;
+  color: var(--danger-ink);
 }
 
 .error {
-  color: #ffb3b8;
-  font-size: var(--fs-14);
+  color: var(--danger-ink);
+  font-family: var(--font-small);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
 }
 
 .notice {
-  background: var(--surface-2);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px;
-  font-size: var(--fs-14);
+  padding: var(--P) calc(5 * var(--P)) calc(2 * var(--P));
+  background: var(--partner-soft);
+  box-shadow: inset var(--P) 0 0 var(--partner);
+  font-family: var(--font-small);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
 }
 
 .sr-only {
@@ -185,4 +274,13 @@ button.danger {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Hide scrollbars on panels but keep them scrollable. */
+.scroll {
+  overflow: auto;
+  scrollbar-width: none;
+}
+.scroll::-webkit-scrollbar {
+  display: none;
 }

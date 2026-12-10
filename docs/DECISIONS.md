@@ -154,3 +154,8 @@ Format: context → decision → consequences. Newest last.
 ## ADR-029: "Pause notifications" waits for notifications
 
 - **Decision:** the popup footer ships with Open, Settings and Quit. The pause options arrive with the notification work, so the button never does nothing.
+
+## ADR-030: The app UI follows the time of day
+
+- **Decision:** panel colours switch with the phase of day where the viewer lives: light glass and dark text at dawn and day, dark glass and light text at dusk and night. Accent colours stay with each person's character. Contrast of text on the page colour is tested at every phase.
+- **Consequences:** no separate light/dark setting for now; the scene and the panels always agree. A manual override can come with the customization work.
