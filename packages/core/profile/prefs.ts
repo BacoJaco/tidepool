@@ -8,6 +8,8 @@ export interface NotifyPrefs {
   readonly heartSound: boolean;
   /** Animate the tray icon. */
   readonly heartTray: boolean;
+  /** Show a desktop toast when your partner answers the daily question. */
+  readonly answerToast: boolean;
 }
 
 export interface QuietHours {
@@ -16,7 +18,12 @@ export interface QuietHours {
   readonly end: string;
 }
 
-export const DEFAULT_NOTIFY: NotifyPrefs = { heartToast: true, heartSound: true, heartTray: true };
+export const DEFAULT_NOTIFY: NotifyPrefs = {
+  heartToast: true,
+  heartSound: true,
+  heartTray: true,
+  answerToast: true,
+};
 export const DEFAULT_QUIET: QuietHours = { start: '23:00', end: '08:00' };
 
 const obj = (raw: unknown): Record<string, unknown> =>
@@ -33,6 +40,7 @@ export function parseNotifyPrefs(raw: unknown): NotifyPrefs {
     heartToast: bool(o['heartToast'], DEFAULT_NOTIFY.heartToast),
     heartSound: bool(o['heartSound'], DEFAULT_NOTIFY.heartSound),
     heartTray: bool(o['heartTray'], DEFAULT_NOTIFY.heartTray),
+    answerToast: bool(o['answerToast'], DEFAULT_NOTIFY.answerToast),
   };
 }
 

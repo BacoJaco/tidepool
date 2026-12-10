@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Profile } from '@tidepool/core';
-import { heartToastText, routeHash, tooltipText } from './shell.ts';
+import { answerToastText, heartToastText, routeHash, tooltipText, trayStateFor } from './shell.ts';
+import type { SyncState } from '@tidepool/core';
 
 describe('tray tooltip', () => {
   const partner = { avatarId: 'turtle', displayName: 'Sam', timezone: 'Asia/Tokyo' } as Profile;
@@ -26,5 +27,32 @@ describe('heartToastText', () => {
     expect(heartToastText(turtle, 1, true)).toBe('🐢 is thinking of you');
     expect(heartToastText(turtle, 5, false)).toBe('🐢 sent 5 hearts 💕');
     expect(heartToastText({ ...turtle, avatarId: null }, 1, true)).toBe('Sam is thinking of you');
+  });
+});
+
+describe('daily question on the desktop', () => {
+  const today = {
+    day: '2026-12-11',
+    prompt: { id: 1, text: 'Q?', category: 'fun' },
+    myAnswer: null,
+    partnerAnswer: null,
+    partnerAnswered: true,
+    rolloverAt: '2026-12-12T08:00:00Z',
+  };
+  const s = { status: 'ready', offline: false, today, pendingAnswer: null } as unknown as SyncState;
+
+  it('shows the unread dot only while it is your turn', () => {
+    expect(trayStateFor(s)).toBe('unread');
+    const answer = { id: 'a', createdBy: 'me', body: 'A', createdAt: '' };
+    expect(trayStateFor({ ...s, today: { ...today, myAnswer: answer } })).toBe('idle');
+    expect(trayStateFor({ ...s, pendingAnswer: { day: today.day, body: 'A' } })).toBe('idle');
+    expect(trayStateFor({ ...s, today: { ...today, partnerAnswered: false } })).toBe('idle');
+    expect(trayStateFor({ ...s, offline: true })).toBe('offline');
+  });
+
+  it('never puts the answer in the notification', () => {
+    const fish = { userId: 'f', displayName: 'Robin', avatarId: 'fish' } as Profile;
+    expect(answerToastText(fish, true)).toBe('🐟 answered today’s question. Your turn!');
+    expect(answerToastText(fish, false)).toBe('🐟 answered today’s question');
   });
 });

@@ -325,6 +325,9 @@ isOneToOne: false
               "invite_code": string,"invite_expires_at": string
             }[]
                            },
+"set_home_timezone":
+{ Args: { "tz": string }; Returns: undefined
+                           },
 "take_storage_deletions":
 { Args: { "max_rows"?: number }; Returns: {
               "bucket_id": string,"name": string

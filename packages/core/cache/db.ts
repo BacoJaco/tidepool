@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Ping, Profile, Space, SpaceEvent } from '../datasource/types.ts';
+import type { HistoryDay, Ping, Profile, Space, SpaceEvent, Today } from '../datasource/types.ts';
 import type { OutboxItem, OutboxStore } from '../outbox/outbox.ts';
 
 export interface SyncSnapshot {
@@ -13,6 +13,12 @@ export interface SyncSnapshot {
   readonly events?: readonly SpaceEvent[];
   /** Newest partner heart already announced; later ones are new. Never replays old toasts. */
   readonly heartsSeenAt?: string | null;
+  readonly today?: Today | null;
+  readonly history?: readonly HistoryDay[];
+  /** An answer written offline, waiting in the outbox. */
+  readonly pendingAnswer?: { readonly day: string; readonly body: string } | null;
+  /** The last day your partner's answer was announced (so it's announced once). */
+  readonly answerSeenDay?: string | null;
 }
 
 /** What SyncService needs from the cache. Lets tests use an in-memory version. */
@@ -21,6 +27,9 @@ export interface SyncCache {
   saveSnapshot(snapshot: SyncSnapshot): Promise<void>;
   /** Wipe everything (sign-out, account deletion): the cache is per person, not per PC. */
   clear(): Promise<void>;
+  /** Small per-person values (drafts). Wiped with everything else on sign-out. */
+  getValue(key: string): Promise<unknown>;
+  setValue(key: string, value: unknown): Promise<void>;
 }
 
 interface KvRow {
@@ -77,6 +86,14 @@ export class DexieSyncCache implements SyncCache {
 
   async clear(): Promise<void> {
     await Promise.all(this.db.tables.map((t) => t.clear()));
+  }
+
+  async getValue(key: string): Promise<unknown> {
+    return (await this.db.kv.get(key))?.value;
+  }
+
+  async setValue(key: string, value: unknown): Promise<void> {
+    await this.db.kv.put({ key, value });
   }
 }
 

@@ -2,6 +2,7 @@ import type { SyncState } from '@tidepool/core';
 import { nextEvent } from '@tidepool/core/countdown';
 import type { CurrentWeather } from '@tidepool/core/weather';
 import { heartsToday } from '@tidepool/core/hearts';
+import { questionView } from '@tidepool/ui/data/question.ts';
 import type { PopupViewModel } from './protocol.ts';
 
 export interface PopupExtras {
@@ -37,5 +38,6 @@ export function popupViewModel(s: SyncState, extras: PopupExtras = NO_EXTRAS): P
         : { mine: 0, theirs: 0 },
     next: next ? { title: next.title, startsAt: next.startsAt } : null,
     weather: ready ? extras.weather : { me: null, partner: null },
+    question: ready ? questionView(s.today, s.pendingAnswer) : null,
   };
 }

@@ -2,6 +2,7 @@
   import { heartsToday, nextEvent, t } from '@tidepool/core';
   import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
+  import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -91,7 +92,13 @@
   });
 
   const page = $derived(
-    route === '/settings' ? 'settings' : route === '/events' ? 'events' : 'home',
+    route === '/settings'
+      ? 'settings'
+      : route === '/events'
+        ? 'events'
+        : route === '/question'
+          ? 'question'
+          : 'home',
   );
   const home = $derived(page === 'home');
   const next = $derived(nextEvent($sync.events, now));
@@ -125,7 +132,13 @@
       <TrayTour onDone={finishTour} />
     {:else}
       <h1 class="sr-only">
-        {home ? t('scene.title') : page === 'events' ? t('events.title') : t('nav.settings')}
+        {home
+          ? t('scene.title')
+          : page === 'events'
+            ? t('events.title')
+            : page === 'question'
+              ? t('question.title')
+              : t('nav.settings')}
       </h1>
       <div class="top">
         <Strip
@@ -148,6 +161,10 @@
             notifications={isTauri()}
           />
         </div>
+      {:else if page === 'question'}
+        <div class="sheet scroll">
+          <QuestionPage {sync} app={$sync} />
+        </div>
       {:else if page === 'events'}
         <div class="sheet scroll">
           <EventsPage {sync} app={$sync} />
@@ -162,6 +179,7 @@
           current={'/' + page}
           items={[
             { key: '/home', icon: 'home', label: t('nav.home') },
+            { key: '/question', icon: 'question', label: t('nav.question') },
             { key: '/events', icon: 'calendar', label: t('nav.plans') },
             { key: '/settings', icon: 'settings', label: t('nav.settings') },
           ]}

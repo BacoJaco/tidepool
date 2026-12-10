@@ -27,26 +27,32 @@
   }
 
   const TOGGLES: readonly (keyof NotifyPrefs)[] = ['heartToast', 'heartSound', 'heartTray'];
+  const ANSWER_TOGGLES: readonly (keyof NotifyPrefs)[] = ['answerToast'];
 </script>
+
+{#snippet toggle(key: keyof NotifyPrefs)}
+  <div class="row">
+    <p class="text" id="notify-{key}">{t(`notify.${key}` as MessageKey)}</p>
+    <button
+      class:primary={prefs[key]}
+      role="switch"
+      aria-checked={prefs[key]}
+      aria-labelledby="notify-{key}"
+      disabled={busy}
+      onclick={() => save({ prefs: { [key]: !prefs[key] } })}
+    >
+      {prefs[key] ? t('notify.on') : t('notify.off')}
+    </button>
+  </div>
+{/snippet}
 
 <section class="stack" aria-labelledby="notify-h">
   <h2 id="notify-h">{t('settings.notifications')}</h2>
   <p class="group">{t('notify.hearts')}</p>
-  {#each TOGGLES as key (key)}
-    <div class="row">
-      <p class="text" id="notify-{key}">{t(`notify.${key}` as MessageKey)}</p>
-      <button
-        class:primary={prefs[key]}
-        role="switch"
-        aria-checked={prefs[key]}
-        aria-labelledby="notify-{key}"
-        disabled={busy}
-        onclick={() => save({ prefs: { [key]: !prefs[key] } })}
-      >
-        {prefs[key] ? t('notify.on') : t('notify.off')}
-      </button>
-    </div>
-  {/each}
+  {#each TOGGLES as key (key)}{@render toggle(key)}{/each}
+
+  <p class="group rule">{t('notify.answers')}</p>
+  {#each ANSWER_TOGGLES as key (key)}{@render toggle(key)}{/each}
 
   <p class="group rule">{t('notify.quiet')}</p>
   <div class="row times">

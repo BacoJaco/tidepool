@@ -94,6 +94,21 @@ describe('parseRequest', () => {
     ).toBeNull();
     expect(parseRequest(null)).toBeNull();
   });
+
+  it('accepts draft requests only for a real day', () => {
+    expect(parseRequest({ t: 'question:draftGet', day: '2026-12-11', requestId: '1' })).toEqual({
+      t: 'question:draftGet',
+      day: '2026-12-11',
+      requestId: '1',
+    });
+    expect(
+      parseRequest({ t: 'question:draftSet', day: '2026-12-11', body: 'hm', requestId: '2' }),
+    ).toEqual({ t: 'question:draftSet', day: '2026-12-11', body: 'hm', requestId: '2' });
+    expect(parseRequest({ t: 'question:draftGet', day: '../etc', requestId: '1' })).toBeNull();
+    expect(
+      parseRequest({ t: 'question:draftSet', day: '2026-12-11', body: 7, requestId: '1' }),
+    ).toBeNull();
+  });
 });
 
 describe('popupViewModel', () => {
@@ -111,6 +126,9 @@ describe('popupViewModel', () => {
     error: null,
     pings: [],
     events: [],
+    today: null,
+    history: [],
+    pendingAnswer: null,
   };
 
   it('never carries the session or email', () => {
@@ -123,6 +141,7 @@ describe('popupViewModel', () => {
       hearts: { mine: 0, theirs: 0 },
       next: null,
       weather: { me: null, partner: null },
+      question: null,
     });
     expect(JSON.stringify(vm)).not.toContain('secret@example.com');
   });

@@ -59,6 +59,42 @@ export interface Invite {
 
 export type RealtimeStatus = 'connected' | 'disconnected';
 
+/** A daily question from the shared bank. */
+export interface Prompt {
+  readonly id: number;
+  readonly text: string;
+  readonly category: string;
+}
+
+export interface Answer {
+  readonly id: string;
+  readonly createdBy: string;
+  readonly body: string;
+  readonly createdAt: string;
+}
+
+/** Today's question, as the server sees it (the day follows the space's home timezone). */
+export interface Today {
+  /** 'YYYY-MM-DD' in the space's home timezone. */
+  readonly day: string;
+  /** Null only when the space is dissolved and no question was picked today. */
+  readonly prompt: Prompt | null;
+  readonly myAnswer: Answer | null;
+  /** Only present once you've answered (the blind reveal). */
+  readonly partnerAnswer: Answer | null;
+  /** Whether (not what) your partner answered. */
+  readonly partnerAnswered: boolean;
+  /** When the next question arrives (ISO time). */
+  readonly rolloverAt: string;
+}
+
+/** One past day: its question and every answer you're allowed to see. */
+export interface HistoryDay {
+  readonly day: string;
+  readonly prompt: Prompt;
+  readonly answers: readonly Answer[];
+}
+
 /** A "thinking of you" heart. */
 export interface Ping {
   readonly id: string;
@@ -110,6 +146,16 @@ export interface DataSource {
   rotateInvite(): Promise<Result<Invite>>;
   leaveSpace(keepShared: boolean): Promise<Result<void>>;
   deleteAccount(): Promise<Result<void>>;
+
+  // Daily question. The server picks the question, stamps the day and enforces the reveal.
+  /** Today's question for your space (picks one if nobody has asked yet today). */
+  getToday(): Promise<Result<Today>>;
+  /** `clientId` makes a retried send land once; answering twice counts as success. */
+  submitAnswer(spaceId: string, body: string, clientId: string): Promise<Result<Answer>>;
+  /** Past and present days, newest first, with the answers you may see. */
+  listHistory(): Promise<Result<HistoryDay[]>>;
+  /** Where the shared day rolls over, for both of you. */
+  setHomeTimezone(tz: string): Promise<Result<void>>;
 
   // Hearts and events. The server stamps the sender and space and rate-limits hearts.
   /** Hearts in your space sent at or after `since` (ISO time), oldest first. */

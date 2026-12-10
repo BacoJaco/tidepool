@@ -10,17 +10,21 @@ import { parseTheme } from '../profile/theme.ts';
 import type { Database } from '../types/db.ts';
 import type {
   Avatar,
+  Answer,
   DataSource,
   EventInput,
+  HistoryDay,
   EventKind,
   Invite,
   Ping,
+  Prompt,
   Profile,
   ProfileInput,
   RealtimeStatus,
   Session,
   Space,
   SpaceEvent,
+  Today,
 } from './types.ts';
 
 export interface SupabaseDataSourceOptions {
@@ -42,6 +46,24 @@ type PingRow = Database['public']['Tables']['pings']['Row'];
 type EventRow = Database['public']['Tables']['events']['Row'];
 
 const EVENT_KINDS: readonly EventKind[] = ['visit', 'call', 'date', 'other'];
+
+type AnswerRow = Database['public']['Tables']['prompt_answers']['Row'];
+
+const toAnswer = (r: Pick<AnswerRow, 'id' | 'created_by' | 'body' | 'created_at'>): Answer => ({
+  id: r.id,
+  createdBy: r.created_by,
+  body: r.body,
+  createdAt: r.created_at,
+});
+
+interface TodayJson {
+  day: string;
+  prompt: Prompt | null;
+  my_answer: AnswerRow | null;
+  partner_answer: AnswerRow | null;
+  partner_answered: boolean;
+  rollover_at: string;
+}
 
 const toPing = (r: PingRow): Ping => ({
   id: r.id,
@@ -312,6 +334,94 @@ export class SupabaseDataSource implements DataSource {
     // The server already revoked every session; clear this device too.
     await this.client.auth.signOut({ scope: 'local' }).catch(() => undefined);
     return ok(undefined);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Daily question
+  // ---------------------------------------------------------------------------
+
+  getToday(): Promise<Result<Today>> {
+    return attempt(async () => {
+      const t = unwrap(await this.client.rpc('get_or_create_today')) as unknown as TodayJson;
+      return {
+        day: t.day,
+        prompt: t.prompt,
+        myAnswer: t.my_answer ? toAnswer(t.my_answer) : null,
+        partnerAnswer: t.partner_answer ? toAnswer(t.partner_answer) : null,
+        partnerAnswered: t.partner_answered,
+        rolloverAt: new Date(t.rollover_at).toISOString(),
+      };
+    });
+  }
+
+  async submitAnswer(spaceId: string, body: string, clientId: string): Promise<Result<Answer>> {
+    const res = await attempt(async () =>
+      toAnswer(
+        unwrap(
+          await this.client
+            .from('prompt_answers')
+            // The server stamps the day and the author.
+            .insert({
+              space_id: spaceId,
+              body: body.trim(),
+              client_id: clientId,
+              day: '1970-01-01',
+            })
+            .select('*')
+            .single(),
+        ),
+      ),
+    );
+    if (res.ok || res.error.code !== 'conflict') return res;
+    // A retry, or already answered today: hand back the stored answer.
+    const session = await this.getSession();
+    return attempt(async () => {
+      const rows = unwrap(
+        await this.client
+          .from('prompt_answers')
+          .select('*')
+          .eq('created_by', session?.userId ?? '')
+          .order('created_at', { ascending: false })
+          .limit(1),
+      );
+      const row = rows[0];
+      if (!row) throw { code: 'no_rows' };
+      return toAnswer(row);
+    });
+  }
+
+  listHistory(): Promise<Result<HistoryDay[]>> {
+    return attempt(async () => {
+      const [days, answers] = await Promise.all([
+        this.client
+          .from('daily_prompts')
+          .select('day, prompts (id, text, category)')
+          .order('day', { ascending: false })
+          .limit(730),
+        this.client
+          .from('prompt_answers')
+          .select('id, day, created_by, body, created_at')
+          .order('created_at', { ascending: true })
+          .limit(1500),
+      ]);
+      const byDay = new Map<string, Answer[]>();
+      for (const a of unwrap(answers)) {
+        const list = byDay.get(a.day) ?? [];
+        list.push(toAnswer(a));
+        byDay.set(a.day, list);
+      }
+      return unwrap(days).flatMap((d): HistoryDay[] => {
+        const p = d.prompts as Prompt | Prompt[] | null;
+        const prompt = Array.isArray(p) ? p[0] : p;
+        return prompt ? [{ day: d.day, prompt, answers: byDay.get(d.day) ?? [] }] : [];
+      });
+    });
+  }
+
+  setHomeTimezone(tz: string): Promise<Result<void>> {
+    return attempt(async () => {
+      unwrapMaybe(await this.client.rpc('set_home_timezone', { tz }));
+    });
   }
 
   // ---------------------------------------------------------------------------

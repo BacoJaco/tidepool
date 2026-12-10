@@ -108,6 +108,40 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(again.ok).toBe(true);
   });
 
+  it('asks one question a day and reveals answers only after answering', async () => {
+    const { fish, turtle, spaceId } = await pair();
+    const t1 = await fish.ds.getToday();
+    const t2 = await turtle.ds.getToday();
+    if (!t1.ok || !t2.ok) throw new Error('getToday failed');
+    expect(t1.value.prompt?.id).toBe(t2.value.prompt?.id);
+    expect(Date.parse(t1.value.rolloverAt)).toBeGreaterThan(Date.now());
+
+    const mine = await fish.ds.submitAnswer(spaceId, 'Fish says hi', crypto.randomUUID());
+    if (!mine.ok) throw new Error(`submitAnswer failed: ${mine.error.code}`);
+    // Answering again is treated as success and keeps the first answer.
+    const again = await fish.ds.submitAnswer(spaceId, 'Second try', crypto.randomUUID());
+    expect(again.ok && again.value.id).toBe(mine.value.id);
+
+    const blind = await turtle.ds.getToday();
+    expect(blind.ok && blind.value.partnerAnswered).toBe(true);
+    expect(blind.ok && blind.value.partnerAnswer).toBeNull();
+    const hiddenHistory = await turtle.ds.listHistory();
+    expect(hiddenHistory.ok && hiddenHistory.value[0]?.answers.length).toBe(0);
+
+    await turtle.ds.submitAnswer(spaceId, 'Turtle says hi', crypto.randomUUID());
+    const revealed = await turtle.ds.getToday();
+    expect(revealed.ok && revealed.value.partnerAnswer?.body).toBe('Fish says hi');
+    const history = await fish.ds.listHistory();
+    expect(history.ok && history.value[0]?.answers.map((a) => a.body).sort()).toEqual([
+      'Fish says hi',
+      'Turtle says hi',
+    ]);
+
+    expect((await turtle.ds.setHomeTimezone('Europe/London')).ok).toBe(true);
+    const space = await fish.ds.getSpace();
+    expect(space.ok && space.value?.homeTimezone).toBe('Europe/London');
+  });
+
   it('sends hearts, shares events and keeps notification choices', async () => {
     const { fish, turtle, spaceId } = await pair();
     const since = new Date(Date.now() - 60_000).toISOString();
@@ -140,7 +174,7 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     const saved = await fish.ds.saveProfile({
       ...PROFILE,
       displayName: 'Fish',
-      notifyPrefs: { heartToast: true, heartSound: false, heartTray: true },
+      notifyPrefs: { heartToast: true, heartSound: false, heartTray: true, answerToast: true },
       quietHours: { start: '22:00', end: '07:30' },
     });
     expect(saved.ok && saved.value.notifyPrefs?.heartSound).toBe(false);

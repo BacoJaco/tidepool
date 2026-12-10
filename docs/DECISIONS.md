@@ -169,3 +169,8 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** during quiet hours an arriving heart only animates the tray icon: no Windows notification and no chime. A burst of hearts within a minute makes at most two notifications (the first, then the total).
 - **Consequences:** a heart sent late at night is seen in the tally and the tray, not as a pop-up.
+
+## ADR-033: Changing the shared day applies from the next question
+
+- **Decision:** `set_home_timezone` changes the space's home timezone straight away. Today's question and answers stay as they are; the next question arrives at midnight in the new timezone. Either member of an active space can change it.
+- **Consequences:** no pending-change bookkeeping. A change can make the next question arrive a few hours earlier or later once, which the confirmation message explains.

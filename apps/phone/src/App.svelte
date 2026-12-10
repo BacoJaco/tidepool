@@ -2,6 +2,7 @@
   import { heartsToday, nextEvent, t, type MessageKey } from '@tidepool/core';
   import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
+  import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -135,6 +136,10 @@
         {#if active === 'settings'}
           <main class="sheet scroll">
             <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
+          </main>
+        {:else if active === 'question' && $sync.partner}
+          <main class="sheet scroll">
+            <QuestionPage {sync} app={$sync} />
           </main>
         {:else if active === 'add'}
           <main class="sheet scroll">
