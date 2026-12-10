@@ -1,9 +1,9 @@
 <script lang="ts">
   import { t } from '@tidepool/core';
-  import Card from '@tidepool/ui/components/Card.svelte';
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
+  import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
-  import { AVATAR_EMOJI, themeForAvatar } from '@tidepool/ui/tokens';
+  import { themeForAvatar } from '@tidepool/ui/tokens';
   import { onMount } from 'svelte';
   import { backend } from './backend.ts';
   import TrayTour from './TrayTour.svelte';
@@ -66,22 +66,13 @@
         {#if route === '/settings'}
           <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
         {:else}
-          <div class="home stack">
-            <h1>{t('home.title')}</h1>
-            <Card>
-              <div class="pair">
-                <span class="emoji" role="img" aria-label={$sync.me?.avatarId ?? ''}>
-                  {AVATAR_EMOJI[$sync.me?.avatarId ?? ''] ?? '✨'}
-                </span>
-                <span class="emoji" role="img" aria-label={$sync.partner?.avatarId ?? ''}>
-                  {AVATAR_EMOJI[$sync.partner?.avatarId ?? ''] ?? '✨'}
-                </span>
-                {#if $sync.partner}
-                  <p>{t('home.paired', { name: $sync.partner.displayName })}</p>
-                {/if}
-              </div>
-              <p class="muted small">{t('home.comingSoon')}</p>
-            </Card>
+          <div class="home">
+            <h1 class="sr-only">{t('scene.title')}</h1>
+            <div class="pool"><PoolScene me={$sync.me} partner={$sync.partner} /></div>
+            <p class="muted small">
+              {#if $sync.partner}{t('home.paired', { name: $sync.partner.displayName })}
+                {t('scene.hint')}{:else}{t('home.comingSoon')}{/if}
+            </p>
           </div>
         {/if}
       </main>
@@ -123,15 +114,17 @@
     overflow: auto;
   }
   .home {
-    max-width: 720px;
-  }
-  .pair {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: var(--space-2);
-    flex-wrap: wrap;
+    height: calc(100vh - 2 * var(--space-4));
+    min-height: 320px;
   }
-  .emoji {
-    font-size: 40px;
+  .pool {
+    flex: 1;
+    min-height: 0;
+  }
+  .home p {
+    margin: 0;
   }
 </style>

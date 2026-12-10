@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t, WEATHER_ATTRIBUTION, type SyncService, type SyncState } from '@tidepool/core';
   import AccountSettings from './AccountSettings.svelte';
+  import CharacterSettings from './CharacterSettings.svelte';
   import Card from './Card.svelte';
   import ProfileForm from './ProfileForm.svelte';
 
@@ -18,6 +19,12 @@
       {/key}
     </section>
   </Card>
+
+  {#if app.me?.avatarId === 'fish'}
+    <Card>
+      <CharacterSettings {sync} {app} />
+    </Card>
+  {/if}
 
   <Card>
     <div class="stack"><AccountSettings {sync} {app} /></div>

@@ -9,6 +9,7 @@ export { secureStorageAdapter } from './auth/secure-storage.ts';
 export { TidepoolDB, DexieSyncCache, DexieOutboxStore, type SyncCache } from './cache/db.ts';
 export { Outbox, MemoryOutboxStore, backoffDelay, type OutboxItem } from './outbox/outbox.ts';
 export { SyncService, type SyncState, type SyncStatus } from './sync/sync-service.ts';
+export { DEFAULT_THEME, parseTheme } from './profile/theme.ts';
 export { detectTimezone, listTimezones, isValidTimezone } from './time/timezone.ts';
 export {
   OpenMeteoGeocoder,

@@ -180,7 +180,7 @@ const frameURL=c=>{let r='';FRAME.forEach((row,y)=>[...row].forEach((ch,x)=>{if(
   return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8' shape-rendering='crispEdges'>${r}</svg>`)}")`};
 
 
-const S={view:'home',me:'fish',phase:'auto',season:'summer',weather:'clear',section:null,shown:null,sent:false,intro:0,name:'',city:'Portland',answered:false,answer:'',joining:false,shells:23};
+const S={view:'home',me:'fish',phase:'auto',season:'summer',weather:'clear',section:null,shown:null,sent:false,intro:0,name:'',city:'Portland',answered:false,answer:'',joining:false,shells:23,ball:false};
 const other=k=>k==='fish'?'turtle':'fish';
 const label=k=>k==='fish'?'Fish':'Turtle';
 const autoPhase=()=>{const h=new Date().getHours();return h>=5&&h<8?'dawn':h>=8&&h<17?'day':h>=17&&h<20?'dusk':'night'};
@@ -435,7 +435,7 @@ function layout(){
 }
 new ResizeObserver(layout).observe($('#stage'));
 
-let T=0,last=0,dirty=true,heart=null,happy=0,DT=0,sentAt=-9;
+const BALL_R=12;let T=0,last=0,dirty=true,heart=null,happy=0,DT=0,sentAt=-9;
 const MT={fish:0,turtle:3},POKE={fish:0,turtle:0};
 function ensure(sc,C,ph){const key=[AVV,ph==='night'||ph==='dusk',S.season,S.weather,sc.W,sc.H,S.shells,S.answered&&!sc.shellAnim].join('|');if(sc.key===key)return;sc.key=key;sc.world=buildWorld(sc,C,ph);sc.parts=[];
   const n=S.weather==='rain'?6:S.weather==='cloudy'?5:S.weather==='rainbow'?2:0;sc.clouds=Array.from({length:n},(_,i)=>({x:hs(i*3.7)*sc.W,y:hs(i*5.3)*sc.H,rx:22+hs(i)*20,ry:10+hs(i+2)*8,seed:i}))}
@@ -478,10 +478,27 @@ function draw(sc){
   const blink=k=>!still&&((T+(k==='fish'?0:1.7))%4.3)<.18,tags=[];
   for(const e of ents){const k=e.k,sl=!e.me&&night&&S.view!=='intro';e.sl=sl;e.tuck=k==='turtle'&&!sl&&POKE.turtle>t;e.shock=k==='fish'&&POKE.fish>t;
     if(!sl&&!e.tuck)MT[k]+=DT;const a=MT[k];
-    if(k==='fish'){const aa=a*.38;e.x=L.cx+L.rx*.5*Math.sin(aa);e.y=L.cy+L.ry*.25*Math.sin(2*aa)+2;e.left=Math.cos(aa)<0}
+    if(k==='fish'&&S.ball){e.ball=true;const aa=a*.2+2;e.x=L.tx0+(L.tx1-L.tx0)*(.5+.5*Math.sin(aa));e.y=L.tY+4;e.left=Math.cos(aa)<0;e.roll=e.x/BALL_R}
+    else if(k==='fish'){const aa=a*.38;e.x=L.cx+L.rx*.5*Math.sin(aa);e.y=L.cy+L.ry*.25*Math.sin(2*aa)+2;e.left=Math.cos(aa)<0}
     else{const aa=a*.2+2;e.x=L.tx0+(L.tx1-L.tx0)*(.5+.5*Math.sin(aa));e.y=L.tY;e.left=Math.cos(aa)<0}
     const happyNow=(!e.me&&happy>t)||(e.me&&t-sentAt<1.2);e.expr=sl?'sleep':e.shock?'shock':happyNow?'happy':blink(k)?'blink':'open';
     e.f=still||sl||e.tuck?(k==='fish'?0:1):Math.floor(t*(k==='fish'?6:5))%4}
+  const drawBall=e=>{const cv=sprite('fish',e.f,e.expr,false),Rr=BALL_R;let b=!e.me&&happy>t?-Math.round(Math.abs(Math.sin((happy-t)*9))*3):0;if(e.shock)b-=Math.round(Math.abs(Math.sin((POKE.fish-t)*12))*2);
+    const cx=Math.round(e.x),cy=Math.round(e.y)-Rr+b,inR=(x,y,r)=>x*x+y*y<=r*r+r*.8;
+    ctx.fillStyle='#4a2e3a';ctx.globalAlpha=.26;ell(cx+1,Math.round(e.y)+1,Rr-2,2,(x,y)=>ctx.fillRect(x,y,1,1));
+    const surf=2+(e.sl||still?0:Math.round(Math.sin(t*3)*.6));
+    for(let y=-Rr;y<=Rr;y++)for(let x=-Rr;x<=Rr;x++){if(!inR(x,y,Rr-1))continue;ctx.globalAlpha=y>surf?.5:.16;ctx.fillStyle=y>surf?'#5ec0e6':'#e4f8ff';if(y===surf+1){ctx.globalAlpha=.85;ctx.fillStyle='#c8f2ff'}ctx.fillRect(cx+x,cy+y,1,1)}
+    ctx.globalAlpha=1;const x0=cx-(cv.width>>1),y0=cy-(cv.height>>1)+1+(e.sl||still?0:(Math.floor(t*2)%2));
+    ctx.save();if(e.left){ctx.translate(x0*2+cv.width,0);ctx.scale(-1,1)}ctx.drawImage(cv,x0,y0);ctx.restore();
+    ctx.fillStyle='#5ec0e6';ctx.globalAlpha=.22;for(let y=surf+2;y<=Rr;y++)for(let x=-Rr;x<=Rr;x++)if(inR(x,y,Rr-1))ctx.fillRect(cx+x,cy+y,1,1);
+    for(let y=-Rr;y<=Rr;y++)for(let x=-Rr;x<=Rr;x++){if(!inR(x,y,Rr)||inR(x,y,Rr-1))continue;ctx.globalAlpha=1;ctx.fillStyle='#2a5a78';ctx.fillRect(cx+x,cy+y,1,1)}
+    for(let y=-Rr;y<=Rr;y++)for(let x=-Rr;x<=Rr;x++){if(!inR(x,y,Rr-1)||inR(x,y,Rr-2))continue;const ul=x+y<0;ctx.globalAlpha=ul?.75:.45;ctx.fillStyle=ul?'#ffffff':'#9ad8ee';ctx.fillRect(cx+x,cy+y,1,1)}
+    ctx.globalAlpha=.95;ctx.fillStyle='#ffffff';for(let a=3.55;a<4.3;a+=.12)ctx.fillRect(cx+Math.round(Math.cos(a)*(Rr-4)),cy+Math.round(Math.sin(a)*(Rr-4)),1,1);ctx.fillRect(cx-5,cy-7,2,2);
+    if(!e.sl){ctx.globalAlpha=.8;ctx.fillStyle='#bfe9f7';for(let i=0;i<3;i++){const a=(e.roll||0)+i*2.094;ctx.fillRect(cx+Math.round(Math.cos(a)*(Rr-2)),cy+Math.round(Math.sin(a)*(Rr-2)),1,1)}}
+    ctx.globalAlpha=1;
+    e.cx=cx;e.cy=cy;e.top=cy-Rr;e.box=[cx-Rr,cy-Rr,Rr*2+1,Rr*2+1];
+    if(e.sl){ctx.fillStyle='#ffffff';for(let i=0;i<2;i++){if(still&&i)continue;const zy=Math.floor((t*3+i*6)%12),zx=cx+Rr-4+i*3;ctx.globalAlpha=1-zy/12;ctx.fillRect(zx,cy-Rr-zy,3,1);ctx.fillRect(zx+1,cy-Rr+1-zy,1,1);ctx.fillRect(zx,cy-Rr+2-zy,3,1)}ctx.globalAlpha=1}
+    const txt=e.me?(S.sent||ents.length<2?'You':'You: click me'):label(e.k)+(e.sl?' · asleep':'');tags.push({x:cx-Rr+2,y:cy-Rr-6,txt,c:ACC[e.k].s})};
   const drawEnt=e=>{const cv=sprite(e.k,e.f,e.expr,e.tuck),w=cv.width,h=cv.height;let b=!e.me&&happy>t?-Math.round(Math.abs(Math.sin((happy-t)*9))*3):0;if(e.shock)b-=Math.round(Math.abs(Math.sin((POKE.fish-t)*12))*3);
     const x0=Math.round(e.x-cv.bw/2)-PAD.l,y0=(e.k==='turtle'?Math.round(e.y-cv.bh):Math.round(e.y-cv.bh/2))-PAD.t+b;
     ctx.fillStyle=e.k==='turtle'?'#4a2e3a':C.pool[0];ctx.globalAlpha=e.k==='turtle'?.28:.6;ell(e.x+(e.k==='turtle'?-1:0),e.k==='turtle'?e.y-1:e.y+6,e.k==='turtle'?10:6,e.k==='turtle'?2:1.5,(x,y)=>ctx.fillRect(x,y,1,1));ctx.globalAlpha=1;
@@ -490,7 +507,7 @@ function draw(sc){
     if(e.k==='fish'&&!still&&Math.random()<.004)sc.rings.push({x:e.cx,y:e.cy,t});
     if(e.sl){ctx.fillStyle='#ffffff';for(let i=0;i<2;i++){if(still&&i)continue;const zy=Math.floor((t*3+i*6)%12),zx=x0+PAD.l+cv.bw-6+i*3;ctx.globalAlpha=1-zy/12;ctx.fillRect(zx,y0-zy,3,1);ctx.fillRect(zx+1,y0+1-zy,1,1);ctx.fillRect(zx,y0+2-zy,3,1)}ctx.globalAlpha=1}
     const txt=e.me?(S.sent||ents.length<2?'You':'You: click me'):label(e.k)+(e.sl?' · asleep':e.tuck?' · hiding':'');tags.push({x:x0+PAD.l+2,y:y0+cv.topY-6,txt,c:ACC[e.k].s})};
-  ents.filter(e=>e.k==='turtle').forEach(drawEnt);ents.filter(e=>e.k==='fish').forEach(drawEnt);
+  ents.filter(e=>e.k==='turtle'||e.ball).sort((a,b)=>a.y-b.y).forEach(e=>e.ball?drawBall(e):drawEnt(e));ents.filter(e=>e.k==='fish'&&!e.ball).forEach(drawEnt);
   if(heart&&ents.length===2){const k=Math.min(1,(t-heart)/1.3),a=ents[0],b=ents[1];ctx.drawImage(HEART,Math.round(a.cx+(b.cx-a.cx)*k-4),Math.round(a.cy+(b.cy-a.cy)*k-Math.sin(k*Math.PI)*18-4));if(k>=1){heart=null;happy=t+1.4}}
   if(happy>t&&ents[1]){const b=ents[1],u=Math.round((1.4-(happy-t))*10);ctx.globalAlpha=clamp((happy-t)/.6);for(let i=0;i<3;i++)ctx.drawImage(HEART,b.cx-14+i*9,b.top-8-u-i*2);ctx.globalAlpha=1}
   weather(sc,C,ph,t);
@@ -608,7 +625,7 @@ function panel(){
     <li><span class="box on"></span>Movie night: Spirited Away</li><li><span class="box"></span>Build a lighthouse</li><li><span class="box"></span>Cook the same recipe</li></ul>
     <div class="row"><span class="grow t">Next: visit, Dec 22</span></div>`;
   if(S.section==='avatar')return avatarPanel();
-  return `${head('settings','Settings')}<div class="stub t">Profile, notifications, quiet hours, storage and account.</div><div class="row"><span class="grow t">Dress up your ${label(S.me).toLowerCase()}.</span><button class="btn" data-sec="avatar">Edit avatar</button></div>`;
+  return `${head('settings','Settings')}<div class="stub t">Profile, notifications, quiet hours, storage and account.</div><div class="row"><span class="grow t">Dress up your ${label(S.me).toLowerCase()}.</span><button class="btn" data-sec="avatar">Edit avatar</button></div>${S.me==='fish'?`<div class="row"><span class="grow t">Roll around the beach in a water ball, next to Turtle.</span><button class="btn${S.ball?'':' quiet'}" data-act="ball" role="switch" aria-checked="${S.ball}">Ball: ${S.ball?'On':'Off'}</button></div>`:''}`;
 }
 const NAV=[['today','Today'],['memories','Memories'],['plans','Plans'],['settings','Settings']];
 const card=()=>{if(!S.section)return '';const fresh=S.shown!==S.section;S.shown=S.section;return `<section class="glass card" ${fresh?'':'style="animation:none"'} aria-live="polite">${panel()}</section>`};
@@ -643,7 +660,8 @@ $('#stage').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   if(b.dataset.go){const n=$('#nameIn'),c=$('#cityIn');if(n)S.name=n.value;if(c)S.city=b.dataset.skip?'':c.value;if(S.intro===4)S.joining=!!b.dataset.join;S.intro=+b.dataset.go;render();return}
   if(avClick(b))return;
   const a=b.dataset.act;
-  if(a==='close'){S.section=null;render()}
+  if(a==='ball'){S.ball=!S.ball;if(S.ball)MT.fish=MT.turtle-5;render()}
+  else if(a==='close'){S.section=null;render()}
   else if(a==='send'){const v=($('#ansIn')?.value||'').trim();if(!v){$('#ansIn')?.focus();return}S.answer=v;S.answered=true;scenes.forEach(sc=>{sc.shellAnim={t:T}});render()}
   else if(a==='copy'){navigator.clipboard?.writeText('Z2QL-XQFH').then(()=>toast('Code copied'),()=>toast('Copy blocked here'))}
   else if(a==='enter'){S.view='home';S.section=null;render()}

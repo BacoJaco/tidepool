@@ -130,3 +130,13 @@ Format: context → decision → consequences. Newest last.
 ## ADR-024: Autostart choice moves to the desktop shell work
 
 - **Decision:** the tray tour ships now; the autostart toggle arrives with the autostart plugin (tray, popup and lifecycle work), so no plugin is added before it's used (ADR-006).
+
+## ADR-025: The beach scene is drawn on a canvas in code
+
+- **Decision:** `packages/ui/scene` draws the beach, the fish and the turtle on a small canvas in art pixels, scaled up by a whole number so the pixels stay sharp. All art is drawn in code (no image files). Time of day and season come from the viewer's timezone and latitude; the partner's sleep window decides when they doze. `PoolScene.svelte` hosts it on the desktop home and the phone Glance tab. Reduced motion stops the idle animation.
+- **Consequences:** no asset pipeline, and one engine for both apps. The layout switches between a wide and a tall arrangement by aspect ratio.
+
+## ADR-026: Character options live in `profiles.theme`
+
+- **Decision:** per-person look options are stored in the existing `profiles.theme` jsonb and parsed by `parseTheme` (unknown keys and bad values fall back to defaults). The first option is `fishBall`: the fish leaves the tidepool and rolls along the sand beside the turtle in a water ball. It is off by default, and the partner sees it too. Saving the profile form without a theme keeps the stored one.
+- **Consequences:** no migration for new look options; the RLS "update own profile" policy already covers writes.

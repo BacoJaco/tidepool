@@ -6,3 +6,4 @@ apps/desktop/src-tauri/gen
 apps/desktop/src-tauri/icons
 packages/core/types/db.ts
 Tidepool-handoff.md
+docs/design

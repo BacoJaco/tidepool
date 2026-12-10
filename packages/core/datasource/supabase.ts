@@ -5,6 +5,7 @@ import {
   type SupportedStorage,
 } from '@supabase/supabase-js';
 import { attempt, err, ok, toAppError, type Result } from '../errors/index.ts';
+import { parseTheme } from '../profile/theme.ts';
 import type { Database } from '../types/db.ts';
 import type {
   Avatar,
@@ -63,6 +64,7 @@ function toProfile(r: ProfileRow): Profile {
     sleepStart: hhmm(r.sleep_start),
     sleepEnd: hhmm(r.sleep_end),
     tempUnit: r.temp_unit === 'C' ? 'C' : 'F',
+    theme: parseTheme(r.theme),
   };
 }
 
@@ -205,6 +207,7 @@ export class SupabaseDataSource implements DataSource {
               sleep_start: input.sleepStart,
               sleep_end: input.sleepEnd,
               temp_unit: input.tempUnit,
+              ...(input.theme ? { theme: { fishBall: input.theme.fishBall } } : {}),
             },
             { onConflict: 'user_id' },
           )

@@ -3,6 +3,7 @@
 // rules live in Postgres and are tested with pgTAP.
 
 import { err, ok, type Result } from '../errors/index.ts';
+import { DEFAULT_THEME } from '../profile/theme.ts';
 import type {
   Avatar,
   DataSource,
@@ -145,7 +146,12 @@ export class FakeDataSource implements DataSource {
 
   async saveProfile(input: ProfileInput): Promise<Result<Profile>> {
     if (!this.#session) return err('auth');
-    const p: Profile = { ...input, userId: this.#session.userId };
+    const prev = this.server.profiles.get(this.#session.userId);
+    const p: Profile = {
+      ...input,
+      userId: this.#session.userId,
+      theme: input.theme ?? prev?.theme ?? DEFAULT_THEME,
+    };
     this.server.profiles.set(p.userId, p);
     const space = this.#space();
     if (space) this.server.changed(space.id, 'profiles');
@@ -194,6 +200,7 @@ export class FakeDataSource implements DataSource {
         sleepStart: '23:00',
         sleepEnd: '07:00',
         tempUnit: 'F',
+        theme: DEFAULT_THEME,
       });
       space.memberIds.push(partner.id);
       space.inviteCode = space.inviteExpiresAt = null;

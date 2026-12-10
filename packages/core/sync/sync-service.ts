@@ -8,7 +8,8 @@ import type {
   Session,
   Space,
 } from '../datasource/types.ts';
-import { ok, type AppError, type Result } from '../errors/index.ts';
+import { err, ok, type AppError, type Result } from '../errors/index.ts';
+import { DEFAULT_THEME, type ProfileTheme } from '../profile/theme.ts';
 import type { Outbox } from '../outbox/outbox.ts';
 
 export type SyncStatus =
@@ -166,6 +167,15 @@ export class SyncService {
 
   saveProfile(input: ProfileInput): Promise<Result<Profile>> {
     return this.#thenRefresh(this.ds.saveProfile(input));
+  }
+
+  /** Change cosmetic choices without touching the rest of the profile. */
+  saveTheme(patch: Partial<ProfileTheme>): Promise<Result<Profile>> {
+    const me = this.#state.me;
+    if (!me) return Promise.resolve(err('auth'));
+    const { userId, ...rest } = me;
+    void userId;
+    return this.saveProfile({ ...rest, theme: { ...DEFAULT_THEME, ...me.theme, ...patch } });
   }
 
   createSpace(timezone: string): Promise<Result<Invite & { spaceId: string }>> {
