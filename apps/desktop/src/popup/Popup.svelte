@@ -4,6 +4,7 @@
   import { t } from '@tidepool/core/i18n';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
+  import QuestionCard from '@tidepool/ui/components/QuestionCard.svelte';
   import Strip from '@tidepool/ui/components/Strip.svelte';
   import { sceneWeather } from '@tidepool/ui/data/weather.svelte.ts';
   import Icon from '@tidepool/ui/components/Icon.svelte';
@@ -19,6 +20,22 @@
   let bus: Awaited<ReturnType<typeof connectBus>> | null = null;
 
   const partner = $derived(vm?.partner ?? null);
+
+  async function loadDraft(day: string): Promise<string> {
+    const res = await bus?.request<string>({ t: 'question:draftGet', day });
+    return res?.ok ? res.data : '';
+  }
+
+  function saveDraft(day: string, body: string) {
+    void bus?.request({ t: 'question:draftSet', day, body });
+  }
+
+  async function submitAnswer(body: string): Promise<string | null> {
+    if (!bus) return t('popup.offline');
+    const res = await bus.request({ t: 'question:submit', body });
+    if (res.ok) return null;
+    return res.error === 'offline' ? t('popup.offline') : t('error.server');
+  }
 
   async function sendHeart(): Promise<string | null> {
     if (!bus) return t('popup.offline');
@@ -106,6 +123,18 @@
         {heartsIn}
       />
     </div>
+    {#if partner && vm.question}
+      <div class="question">
+        <QuestionCard
+          compact
+          question={vm.question}
+          {partner}
+          {loadDraft}
+          {saveDraft}
+          onSubmit={submitAnswer}
+        />
+      </div>
+    {/if}
     {#if partner}
       <HeartButton onSend={sendHeart} tally={vm.hearts} partnerName={partner.displayName} />
     {/if}
@@ -156,7 +185,15 @@
   }
   .scene {
     flex: 1;
-    min-height: 0;
+    min-height: calc(90 * var(--P));
+  }
+  .question {
+    flex: none;
+    max-height: 45vh;
+    overflow-y: auto;
+    padding: var(--space-1);
+    border: var(--frame-w) solid transparent;
+    border-image: var(--panel-frame, var(--frame)) 3 fill / var(--frame-w) stretch;
   }
   .message {
     flex: 1;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t, type SyncService, type SyncState } from '@tidepool/core';
+  import { listTimezones, t, type SyncService, type SyncState } from '@tidepool/core';
 
   let { sync, app }: { sync: SyncService; app: SyncState } = $props();
 
@@ -21,6 +21,19 @@
     return res.ok;
   }
 
+  const zones = listTimezones();
+  let tz = $state('');
+  let tzSaved = $state('');
+  // Follow the space's value until you pick something else.
+  $effect(() => {
+    if (app.space) tz = app.space.homeTimezone;
+  });
+
+  async function saveTz() {
+    tzSaved = '';
+    if (await act(sync.setHomeTimezone(tz))) tzSaved = t('settings.homeTzSaved', { tz });
+  }
+
   async function leave() {
     if (await act(sync.leaveSpace(keepShared))) leaveOpen = false;
   }
@@ -40,6 +53,22 @@
     </button>
   </div>
 </section>
+
+{#if app.space?.status === 'active'}
+  <section class="stack" aria-labelledby="home-tz-h">
+    <h2 id="home-tz-h">{t('settings.homeTz')}</h2>
+    <p class="muted small">{t('settings.homeTzHint')}</p>
+    <div class="row">
+      <select bind:value={tz} aria-labelledby="home-tz-h" disabled={busy}>
+        {#each zones as z (z)}<option value={z}>{z.replaceAll('_', ' ')}</option>{/each}
+      </select>
+      <button type="button" onclick={saveTz} disabled={busy || tz === app.space.homeTimezone}>
+        {t('common.save')}
+      </button>
+    </div>
+    {#if tzSaved}<p class="small" role="status">{tzSaved}</p>{/if}
+  </section>
+{/if}
 
 {#if app.space}
   <section class="stack" aria-labelledby="space-h">

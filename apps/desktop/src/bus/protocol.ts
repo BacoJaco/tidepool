@@ -3,10 +3,13 @@
 
 import type { Profile } from '@tidepool/core';
 import type { CurrentWeather } from '@tidepool/core/weather';
+import type { QuestionView } from '@tidepool/ui/data/question.ts';
 
 export type BusRequest =
   | { t: 'snapshot:get' }
   | { t: 'question:submit'; body: string }
+  | { t: 'question:draftGet'; day: string }
+  | { t: 'question:draftSet'; day: string; body: string }
   | { t: 'ping:send' }
   | { t: 'bucket:shuffle' }
   | { t: 'window:openMain'; route?: string };
@@ -22,6 +25,8 @@ export interface PopupViewModel {
   /** The soonest upcoming plan, for the countdown. */
   readonly next: { readonly title: string; readonly startsAt: string } | null;
   readonly weather: { readonly me: CurrentWeather | null; readonly partner: CurrentWeather | null };
+  /** Today's question with the answers you may see. */
+  readonly question: QuestionView | null;
 }
 
 export type BusEvent =

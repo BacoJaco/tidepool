@@ -4,16 +4,16 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 ## Status
 
-| Piece               | Path                     | State                                                                                                                                                                        |
-| ------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop host window | `apps/desktop/src/host`  | Onboarding, beach scene, dashboard strip, hearts, Plans, settings (+ notifications, start with Windows, diagnostics); owns the backend; serves the popup and drives the tray |
-| Desktop popup       | `apps/desktop/src/popup` | Dashboard strip, beach scene, heart button and today's tally, Open / Settings / Quit; data only through the bus                                                              |
-| Host⇄popup bus      | `apps/desktop/src/bus`   | Typed requests (5 s timeout → offline) and pushed view-model updates over Tauri events                                                                                       |
-| Rust core           | `apps/desktop/src-tauri` | Tray (icon states, tooltip), popup window, single instance, autostart, window state, rotating logs, `secure_store_*`, `tray_set_*`, `open_main`, `app_quit`                  |
-| Phone PWA           | `apps/phone`             | Onboarding, install guide, password reset, tabs (Glance dashboard, Heart, Plans under Add), settings                                                                         |
-| Core                | `packages/core`          | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers                                                |
-| UI                  | `packages/ui`            | Pixel look (`look/`, `tokens/base.css`, bundled fonts), beach scene, shared screens (auth, profile, pairing, settings, onboarding gate), status strip, icon menu             |
-| Supabase            | `supabase/`              | Folders only (phase 1)                                                                                                                                                       |
+| Piece               | Path                     | State                                                                                                                                                                                        |
+| ------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop host window | `apps/desktop/src/host`  | Onboarding, beach scene, dashboard strip, hearts, daily question, Plans, settings (+ notifications, start with Windows, diagnostics); owns the backend; serves the popup and drives the tray |
+| Desktop popup       | `apps/desktop/src/popup` | Dashboard strip, beach scene, today's question card (drafts kept by the host), heart button and tally, Open / Settings / Quit; data only through the bus                                     |
+| Host⇄popup bus      | `apps/desktop/src/bus`   | Typed requests (5 s timeout → offline) and pushed view-model updates over Tauri events                                                                                                       |
+| Rust core           | `apps/desktop/src-tauri` | Tray (icon states, tooltip), popup window, single instance, autostart, window state, rotating logs, `secure_store_*`, `tray_set_*`, `open_main`, `app_quit`                                  |
+| Phone PWA           | `apps/phone`             | Onboarding, install guide, password reset, tabs (Glance dashboard, Question, Heart, Plans under Add), settings                                                                               |
+| Core                | `packages/core`          | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers                                                                |
+| UI                  | `packages/ui`            | Pixel look (`look/`, `tokens/base.css`, bundled fonts), beach scene, shared screens (auth, profile, pairing, settings, onboarding gate), status strip, icon menu                             |
+| Supabase            | `supabase/`              | Folders only (phase 1)                                                                                                                                                                       |
 
 ## Rules
 
@@ -27,7 +27,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 - `private`: helpers (`my_space_id`, `is_member`, `is_active_member`, `space_today`, `has_answered`, `has_snapped`, `check_rate`, storage path checks) and internal tables. Not exposed.
 - Clients never set `created_by`, `space_id` or `day`: BEFORE INSERT triggers stamp them from the JWT and server clock.
 - Reads require membership; writes require membership of an _active_ (not dissolved) space.
-- RPCs: `create_space`, `join_space`, `rotate_invite`, `leave_space`, `get_or_create_today`, `get_storage_usage`.
+- RPCs: `create_space`, `join_space`, `rotate_invite`, `leave_space`, `get_or_create_today`, `set_home_timezone`, `get_storage_usage`.
 - Storage: private buckets `snapshots` and `scrapbook` (JPEG, 10 MB). Snapshot files follow the same reveal rule as rows.
 
 ## App data flow
@@ -47,6 +47,16 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 - The status strip shows both local times (ticking on the minute), each person's current weather, an "asleep" mark from the partner's self-set sleep window only, and a countdown to the soonest upcoming plan ("Next visit · 12d 4h"); clicking it opens Plans.
 - Weather comes from Open-Meteo (`WeatherService`), using the rounded coordinates in each profile. It's cached for 30 minutes per place in memory and in the Dexie `kv` table, and the last value is kept when offline. `LiveWeather` (`packages/ui/data`) keeps both people's weather fresh in the host or phone app; the popup gets it through the bus. Your own weather also sets the beach scene's weather.
 - Plans (`events`) can be added, edited and deleted by either person. Past ones move to a collapsed archive.
+
+## Daily question
+
+- `get_or_create_today` picks the day's question (in the space's home timezone) and returns it with your answer, your partner's answer only once you've answered, whether they've answered, and when the next question arrives. Row-level security enforces the same reveal for every read, including history.
+- `SyncService` holds today's question and the history (newest first), refreshes just after the rollover, and reports your partner's answer once per day through `onPartnerAnswered` (a watermark in the cache stops repeats after a restart).
+- Answering offline puts the answer in the outbox ("Will send when online"); its outbox id is the row's `client_id`, so a retry lands once. Answering twice counts as success and keeps the first answer.
+- Drafts are saved per day in the cache every 2 s and when the box loses focus or the window hides. The popup saves through the bus, so closing it never loses text.
+- The Question page (desktop menu, phone tab) shows today's card, then past days with both answers side by side and a search over the cached questions and answers.
+- Desktop: the tray shows the unread dot while your partner has answered and you haven't, and a notification says so (switchable; silent during quiet hours). It never includes the answer.
+- Either person can move the shared day's timezone in Settings → Account. Today's question stays; the next arrives at midnight in the new timezone.
 
 ## Hearts
 
@@ -68,6 +78,6 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 ## Look
 
 - Ported from `docs/design/tidepool-mockup.html`. Everything sits on one pixel grid: one art pixel is `--P` CSS pixels, chosen so it covers a whole screen pixel at any display scaling (about one screen pixel; two on phones and other dense screens). Small print (Tiny5) is drawn at twice the grid. Spacing and card widths are in grid units too. Click targets are 30 px with a mouse and 44 px on touch screens. Fonts are Jersey 10 (text), Jersey 15 (headings) and Tiny5 (small print), bundled in `packages/ui/tokens/fonts`.
-- Settings is split into sections in a tab row (Profile, Your character for the fish, Notifications and This PC on desktop, Account, About), one shown at a time.
+- Settings is split into sections in a tab row (Profile, Your character for the fish, Notifications and This PC on desktop, Account with the shared day, About), one shown at a time.
 - Panels, buttons and fields are drawn with 8×8 pixel frames used as `border-image`. `Look.svelte` sets the colours on `<html>` from the time of day where you are (light glass with dark text by day, dark glass at night), your character (buttons) and your partner's (name tags, strip marker).
 - Both apps put one full-window beach scene behind everything. The home screen (desktop) and Glance tab (phone) are the scene itself, with a status strip on top and an icon menu at the bottom. Other screens float over it as cards, and the scene is decoration only there.

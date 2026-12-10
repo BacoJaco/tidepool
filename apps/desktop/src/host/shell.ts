@@ -42,7 +42,17 @@ export function tooltipText(partner: Profile | null, now: Date): string {
 }
 
 export function trayStateFor(s: SyncState): TrayState {
-  return s.offline || s.status === 'unavailable' ? 'offline' : 'idle';
+  if (s.offline || s.status === 'unavailable') return 'offline';
+  // A dot while your partner has answered today's question and you haven't.
+  const t = s.today;
+  if (t?.partnerAnswered && !t.myAnswer && !s.pendingAnswer) return 'unread';
+  return 'idle';
+}
+
+/** Notification text when your partner answers. Never includes the answer itself. */
+export function answerToastText(from: Profile | null, yourTurn: boolean): string {
+  const who = AVATAR_EMOJI[from?.avatarId ?? ''] ?? from?.displayName ?? t('app.name');
+  return yourTurn ? t('question.toastTurn', { who }) : t('question.toastDone', { who });
 }
 
 /** Navigate the main window when the popup or a second launch asks for a route. */
@@ -76,6 +86,16 @@ export async function startShell(sync: SyncService): Promise<Shell> {
     switch (req.t) {
       case 'snapshot:get':
         return state ? { ok: true, data: vm() } : { ok: false, error: 'offline' };
+      case 'question:submit': {
+        const res = await sync.submitAnswer(req.body);
+        if (res.ok) return { ok: true, data: { pending: res.value.pending } };
+        return { ok: false, error: res.error.code === 'rate_limited' ? 'rate_limited' : 'failed' };
+      }
+      case 'question:draftGet':
+        return { ok: true, data: await sync.getDraft(req.day) };
+      case 'question:draftSet':
+        await sync.saveDraft(req.day, req.body);
+        return { ok: true, data: null };
       case 'ping:send': {
         const res = await sync.sendHeart();
         if (res.ok) return { ok: true, data: null };
@@ -89,7 +109,7 @@ export async function startShell(sync: SyncService): Promise<Shell> {
         await invoke('open_main', { route: req.route ?? null });
         return { ok: true, data: null };
       default:
-        // Questions and the bucket list arrive with those features.
+        // The bucket list arrives with that feature.
         return { ok: false, error: 'unsupported' };
     }
   });
@@ -133,6 +153,17 @@ export async function startShell(sync: SyncService): Promise<Shell> {
     }
     if (prefs.heartSound && first) void playChime();
   });
+  const offAnswers = sync.onPartnerAnswered(({ from, yourTurn }) => {
+    const me = sync.state.me;
+    const prefs = { ...DEFAULT_NOTIFY, ...me?.notifyPrefs };
+    if (!prefs.answerToast) return;
+    if (inQuietHours(me?.quietHours ?? DEFAULT_QUIET, new Date(), me?.timezone ?? 'UTC')) return;
+    try {
+      sendNotification({ title: t('app.name'), body: answerToastText(from, yourTurn) });
+    } catch {
+      /* notifications unavailable */
+    }
+  });
   const offHearts = sync.onHearts(({ count }) => {
     void server.push({ t: 'heart:in' });
     const prefs = { ...DEFAULT_NOTIFY, ...sync.state.me?.notifyPrefs };
@@ -158,6 +189,7 @@ export async function startShell(sync: SyncService): Promise<Shell> {
       clearInterval(timer);
       unsub();
       offHearts();
+      offAnswers();
       offNav();
       server.stop();
     },

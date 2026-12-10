@@ -1,7 +1,9 @@
 import type { SyncCache, SyncSnapshot } from '../cache/db.ts';
 import type {
   DataSource,
+  Answer,
   EventInput,
+  HistoryDay,
   Invite,
   Ping,
   Profile,
@@ -10,6 +12,7 @@ import type {
   Session,
   Space,
   SpaceEvent,
+  Today,
 } from '../datasource/types.ts';
 import { err, ok, type AppError, type Result } from '../errors/index.ts';
 import { DEFAULT_THEME, type ProfileTheme } from '../profile/theme.ts';
@@ -19,7 +22,7 @@ import {
   type NotifyPrefs,
   type QuietHours,
 } from '../profile/prefs.ts';
-import type { Outbox } from '../outbox/outbox.ts';
+import type { Outbox, OutboxHandler } from '../outbox/outbox.ts';
 
 export type SyncStatus =
   /** Starting up; nothing known yet. */
@@ -44,6 +47,33 @@ export interface SyncState {
   readonly pings: readonly Ping[];
   /** Events of the space, soonest first (past ones included; the UI decides what to show). */
   readonly events: readonly SpaceEvent[];
+  /** Today's question, or null when not in a space (or not loaded yet). */
+  readonly today: Today | null;
+  /** Every day with a question, newest first, with the answers you may see. */
+  readonly history: readonly HistoryDay[];
+  /** An answer written offline: "Will send when online". */
+  readonly pendingAnswer: { readonly day: string; readonly body: string } | null;
+}
+
+/** Your partner answered today's question (announced once per day). */
+export interface PartnerAnswered {
+  readonly from: Profile | null;
+  /** True when you haven't answered yet. */
+  readonly yourTurn: boolean;
+}
+
+/** Outbox payload for an answer written offline. The outbox item id is its client id. */
+interface AnswerPayload {
+  readonly spaceId: string;
+  readonly body: string;
+}
+
+/** The outbox handler that sends answers written offline. Register it under 'answer'. */
+export function answerOutboxHandler(ds: DataSource): OutboxHandler {
+  return (item) => {
+    const p = item.payload as AnswerPayload;
+    return ds.submitAnswer(p.spaceId, p.body, item.id);
+  };
 }
 
 /** Hearts from your partner that arrived since the last refresh. */
@@ -72,6 +102,9 @@ const INITIAL: SyncState = {
   error: null,
   pings: [],
   events: [],
+  today: null,
+  history: [],
+  pendingAnswer: null,
 };
 
 const DAY_MS = 86_400_000;
@@ -86,6 +119,9 @@ export class SyncService {
   readonly #listeners = new Set<(s: SyncState) => void>();
   readonly #heartListeners = new Set<(h: IncomingHearts) => void>();
   #heartsSeenAt: string | null = null;
+  readonly #answerListeners = new Set<(a: PartnerAnswered) => void>();
+  #answerSeenDay: string | null = null;
+  #rolloverTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #debounceMs: number;
   readonly #safetyIntervalMs: number;
   readonly #outbox: Outbox | undefined;
@@ -126,6 +162,12 @@ export class SyncService {
     return () => this.#heartListeners.delete(run);
   }
 
+  /** Called when your partner answers today's question (once per day, never replayed). */
+  onPartnerAnswered(run: (a: PartnerAnswered) => void): () => void {
+    this.#answerListeners.add(run);
+    return () => this.#answerListeners.delete(run);
+  }
+
   async start(): Promise<void> {
     this.#unsubAuth = this.ds.onAuthChange((s) => void this.#onSession(s));
     this.#safetyTimer = setInterval(() => void this.refreshAll(), this.#safetyIntervalMs);
@@ -138,7 +180,8 @@ export class SyncService {
     this.#setRealtime(null);
     if (this.#safetyTimer) clearInterval(this.#safetyTimer);
     if (this.#debounceTimer) clearTimeout(this.#debounceTimer);
-    this.#safetyTimer = this.#debounceTimer = null;
+    if (this.#rolloverTimer) clearTimeout(this.#rolloverTimer);
+    this.#safetyTimer = this.#debounceTimer = this.#rolloverTimer = null;
   }
 
   /** Call on window focus, network back online, or resume from sleep. */
@@ -223,6 +266,44 @@ export class SyncService {
     return res;
   }
 
+  /**
+   * Answer today's question. Offline, the answer waits in the outbox and `pending` is true;
+   * it's sent as soon as the server is reachable again.
+   */
+  async submitAnswer(body: string): Promise<Result<{ pending: boolean; answer: Answer | null }>> {
+    const space = this.#state.space;
+    const today = this.#state.today;
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    const text = body.trim();
+    if (!text || text.length > 1000) return err('validation');
+    const res = await this.ds.submitAnswer(space.id, text, crypto.randomUUID());
+    if (res.ok) {
+      await this.refreshAll();
+      return ok({ pending: false, answer: res.value });
+    }
+    if (res.error.code !== 'offline' || !this.#outbox) return res;
+    await this.#outbox.enqueue('answer', { spaceId: space.id, body: text } satisfies AnswerPayload);
+    const pendingAnswer = { day: today?.day ?? '', body: text };
+    this.#set({ ...this.#state, pendingAnswer });
+    await this.#saveSnapshot();
+    return ok({ pending: true, answer: null });
+  }
+
+  /** The unsent draft for a day (kept in the cache, so a closed popup never loses text). */
+  async getDraft(day: string): Promise<string> {
+    const v = await this.cache.getValue(`draft:${day}`).catch(() => '');
+    return typeof v === 'string' ? v : '';
+  }
+
+  async saveDraft(day: string, body: string): Promise<void> {
+    await this.cache.setValue(`draft:${day}`, body.slice(0, 1000)).catch(() => undefined);
+  }
+
+  /** Change where the shared day rolls over (both of you see it). */
+  setHomeTimezone(tz: string): Promise<Result<void>> {
+    return this.#thenRefresh(this.ds.setHomeTimezone(tz));
+  }
+
   saveEvent(input: EventInput, id?: string): Promise<Result<SpaceEvent>> {
     const space = this.#state.space;
     if (!space) return Promise.resolve(err('forbidden', 'no_space'));
@@ -289,17 +370,22 @@ export class SyncService {
     const cached = await this.cache.loadSnapshot();
     if (cached && cached.userId === session.userId) {
       this.#heartsSeenAt = cached.heartsSeenAt ?? null;
+      this.#answerSeenDay = cached.answerSeenDay ?? null;
       this.#set({
         ...INITIAL,
         ...cached,
         pings: cached.pings ?? [],
         events: cached.events ?? [],
+        today: cached.today ?? null,
+        history: cached.history ?? [],
+        pendingAnswer: cached.pendingAnswer ?? null,
         status: 'ready',
         session,
       });
     } else {
       if (cached) await this.cache.clear(); // someone else's data on a shared PC
       this.#heartsSeenAt = null;
+      this.#answerSeenDay = null;
       this.#set({ ...INITIAL, status: 'loading', session });
     }
     await this.refreshAll();
@@ -319,8 +405,16 @@ export class SyncService {
     ]);
     if (this.#state.session?.userId !== session.userId) return; // signed out meanwhile
 
-    if (!profiles.ok || !space.ok || !pings.ok || !events.ok) {
-      const error = [profiles, space, pings, events].find((r) => !r.ok)?.error ?? null;
+    // The question needs a space; ask only when there is one.
+    const inSpace = space.ok && space.value !== null;
+    const [today, history] = inSpace
+      ? await Promise.all([this.ds.getToday(), this.ds.listHistory()])
+      : [ok(null), ok([] as HistoryDay[])];
+    if (this.#state.session?.userId !== session.userId) return;
+
+    if (!profiles.ok || !space.ok || !pings.ok || !events.ok || !today.ok || !history.ok) {
+      const error =
+        [profiles, space, pings, events, today, history].find((r) => !r.ok)?.error ?? null;
       if (error?.code === 'auth') {
         await this.#toSignedOut();
         return;
@@ -340,6 +434,10 @@ export class SyncService {
         (p) => p.userId !== session.userId && (space.value?.memberIds.includes(p.userId) ?? false),
       ) ?? null;
     const incoming = this.#newHearts(pings.value, session.userId);
+    const answered = this.#partnerJustAnswered(today.value);
+    // The outbox sent it (or it was answered elsewhere): no longer pending.
+    const pendingAnswer =
+      this.#state.pendingAnswer && !today.value?.myAnswer ? this.#state.pendingAnswer : null;
     const snapshot: SyncSnapshot = {
       userId: session.userId,
       me,
@@ -349,6 +447,10 @@ export class SyncService {
       pings: pings.value,
       events: events.value,
       heartsSeenAt: this.#heartsSeenAt,
+      today: today.value,
+      history: history.value,
+      pendingAnswer,
+      answerSeenDay: this.#answerSeenDay,
     };
     await this.cache.saveSnapshot(snapshot);
     this.#set({
@@ -356,13 +458,58 @@ export class SyncService {
       ...snapshot,
       pings: pings.value,
       events: events.value,
+      today: today.value,
+      history: history.value,
+      pendingAnswer,
       status: 'ready',
       offline: false,
       error: null,
     });
     if (incoming > 0) for (const l of this.#heartListeners) l({ count: incoming, from: partner });
+    if (answered)
+      for (const l of this.#answerListeners) l({ from: partner, yourTurn: !today.value?.myAnswer });
+    this.#scheduleRollover(today.value);
     this.#setRealtime(space.value?.id ?? null);
     void this.#outbox?.flush();
+  }
+
+  /** True once per day, when your partner's answer first shows up while this device runs. */
+  #partnerJustAnswered(today: Today | null): boolean {
+    if (!today?.partnerAnswered || this.#answerSeenDay === today.day) return false;
+    const firstLoad = this.#answerSeenDay === null && this.#state.today === null;
+    this.#answerSeenDay = today.day;
+    // Already answered before this device looked: mark it seen without announcing.
+    return !firstLoad;
+  }
+
+  /** Fetch the new question right after midnight in the home timezone. */
+  #scheduleRollover(today: Today | null): void {
+    if (this.#rolloverTimer) clearTimeout(this.#rolloverTimer);
+    this.#rolloverTimer = null;
+    if (!today) return;
+    const wait = Date.parse(today.rolloverAt) - this.#now().getTime() + 2_000;
+    // Timers can't wait longer than ~24.8 days; a day is far less, but guard anyway.
+    if (wait > 0 && wait < 2 ** 31 - 1)
+      this.#rolloverTimer = setTimeout(() => void this.refreshAll(), wait);
+  }
+
+  async #saveSnapshot(): Promise<void> {
+    const s = this.#state;
+    if (!s.session) return;
+    await this.cache.saveSnapshot({
+      userId: s.session.userId,
+      me: s.me,
+      partner: s.partner,
+      space: s.space,
+      lastSyncAt: s.lastSyncAt,
+      pings: s.pings,
+      events: s.events,
+      heartsSeenAt: this.#heartsSeenAt,
+      today: s.today,
+      history: s.history,
+      pendingAnswer: s.pendingAnswer,
+      answerSeenDay: this.#answerSeenDay,
+    });
   }
 
   /**
@@ -420,6 +567,9 @@ export class SyncService {
     this.#setRealtime(null);
     await this.cache.clear();
     this.#heartsSeenAt = null;
+    this.#answerSeenDay = null;
+    if (this.#rolloverTimer) clearTimeout(this.#rolloverTimer);
+    this.#rolloverTimer = null;
     this.#set({ ...INITIAL, status: 'signedOut' });
   }
 

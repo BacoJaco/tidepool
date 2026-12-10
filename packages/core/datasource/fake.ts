@@ -6,8 +6,10 @@ import { err, ok, type Result } from '../errors/index.ts';
 import { DEFAULT_NOTIFY, DEFAULT_QUIET } from '../profile/prefs.ts';
 import { DEFAULT_THEME } from '../profile/theme.ts';
 import type {
+  Answer,
   Avatar,
   DataSource,
+  HistoryDay,
   EventInput,
   Invite,
   Ping,
@@ -17,7 +19,9 @@ import type {
   Session,
   Space,
   SpaceEvent,
+  Today,
 } from './types.ts';
+import type { Prompt } from './types.ts';
 
 interface FakeUser {
   id: string;
@@ -45,6 +49,10 @@ export class FakeServer {
   spaces: FakeSpace[] = [];
   pings: (Ping & { spaceId: string; clientId: string | null })[] = [];
   events: (SpaceEvent & { spaceId: string })[] = [];
+  /** Demo mode: the pretend partner answers today's question this long after pairing (ms). */
+  demoAnswerMs: number | null = null;
+  dailyPrompts: { spaceId: string; day: string; promptId: number }[] = [];
+  answers: (Answer & { spaceId: string; day: string; clientId: string })[] = [];
   /** Sent-heart times per user, for the 30-per-10-minutes limit. */
   pingTimes = new Map<string, number[]>();
   #subs = new Set<{ spaceId: string; onChange: (t: string) => void }>();
@@ -74,6 +82,41 @@ export class FakeServer {
   changed(spaceId: string, table: string): void {
     for (const s of this.#subs) if (s.spaceId === spaceId) setTimeout(() => s.onChange(table), 0);
   }
+}
+
+const PROMPTS: Prompt[] = [
+  { id: 1, text: 'What small thing made you smile this week?', category: 'fun' },
+  {
+    id: 2,
+    text: 'If we could teleport anywhere for one evening, where would we go?',
+    category: 'future',
+  },
+  { id: 3, text: 'What is a song that always reminds you of us?', category: 'nostalgic' },
+  {
+    id: 4,
+    text: 'Would you rather live on a houseboat or in a treehouse?',
+    category: 'would-you-rather',
+  },
+  { id: 5, text: 'What is something you are quietly proud of?', category: 'deep' },
+];
+
+/** 'YYYY-MM-DD' for `date` in a timezone. */
+function dayIn(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+/** The instant of the next midnight in a timezone (good to the minute, which is enough here). */
+function nextMidnight(now: Date, timeZone: string): string {
+  const today = dayIn(now, timeZone);
+  let t = now.getTime();
+  // Step forward in 15-minute jumps, then back by minutes, until the day changes.
+  while (dayIn(new Date(t), timeZone) === today) t += 15 * 60_000;
+  while (dayIn(new Date(t - 60_000), timeZone) !== today) t -= 60_000;
+  return new Date(t).toISOString();
 }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -226,7 +269,44 @@ export class FakeDataSource implements DataSource {
       });
       this.server.changed(space.id, 'space_members');
       this.#scheduleDemoHearts(space, partner.id);
+      this.#scheduleDemoAnswer(space, partner.id);
     }, this.server.autoPartnerMs ?? 0);
+  }
+
+  #scheduleDemoAnswer(space: FakeSpace, partnerId: string) {
+    const after = this.server.demoAnswerMs;
+    if (after === null) return;
+    setTimeout(() => {
+      if (space.status !== 'active') return;
+      const day = this.#todayFor(space);
+      if (
+        this.server.answers.some(
+          (a) => a.spaceId === space.id && a.day === day && a.createdBy === partnerId,
+        )
+      )
+        return;
+      this.server.answers.push({
+        id: this.server.id(),
+        spaceId: space.id,
+        day,
+        createdBy: partnerId,
+        body: 'Honestly? Hearing your voice on our call last night. That and the good coffee.',
+        createdAt: new Date().toISOString(),
+        clientId: this.server.id(),
+      });
+      this.server.changed(space.id, 'prompt_answers');
+    }, after);
+  }
+
+  /** The day in the space's home timezone, with today's question picked. */
+  #todayFor(space: FakeSpace): string {
+    const day = dayIn(new Date(), space.homeTimezone);
+    if (!this.server.dailyPrompts.some((d) => d.spaceId === space.id && d.day === day)) {
+      const used = this.server.dailyPrompts.filter((d) => d.spaceId === space.id).length;
+      const prompt = PROMPTS[used % PROMPTS.length]!;
+      this.server.dailyPrompts.push({ spaceId: space.id, day, promptId: prompt.id });
+    }
+    return day;
   }
 
   #scheduleDemoHearts(space: FakeSpace, partnerId: string) {
@@ -296,6 +376,97 @@ export class FakeDataSource implements DataSource {
     this.server.profiles.delete(me);
     this.server.users = this.server.users.filter((u) => u.id !== me);
     this.#setSession(null);
+    return ok(undefined);
+  }
+
+  async getToday(): Promise<Result<Today>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space) return err('forbidden', 'no_space');
+    const me = this.#session.userId;
+    const day =
+      space.status === 'active' ? this.#todayFor(space) : dayIn(new Date(), space.homeTimezone);
+    const dp = this.server.dailyPrompts.find((d) => d.spaceId === space.id && d.day === day);
+    const todays = this.server.answers.filter((a) => a.spaceId === space.id && a.day === day);
+    const strip = ({ id, createdBy, body, createdAt }: Answer): Answer => ({
+      id,
+      createdBy,
+      body,
+      createdAt,
+    });
+    const mine = todays.find((a) => a.createdBy === me);
+    const theirs = todays.find((a) => a.createdBy !== me);
+    return ok({
+      day,
+      prompt: PROMPTS.find((p) => p.id === dp?.promptId) ?? null,
+      myAnswer: mine ? strip(mine) : null,
+      partnerAnswer: mine && theirs ? strip(theirs) : null,
+      partnerAnswered: theirs !== undefined,
+      rolloverAt: nextMidnight(new Date(), space.homeTimezone),
+    });
+  }
+
+  async submitAnswer(spaceId: string, body: string, clientId: string): Promise<Result<Answer>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.id !== spaceId || space.status !== 'active')
+      return err('forbidden', 'no_space');
+    const text = body.trim();
+    if (text.length < 1 || text.length > 1000) return err('validation');
+    const me = this.#session.userId;
+    const day = this.#todayFor(space);
+    const existing = this.server.answers.find(
+      (a) =>
+        a.spaceId === spaceId && (a.clientId === clientId || (a.day === day && a.createdBy === me)),
+    );
+    if (existing) {
+      const { id, createdBy, body: b, createdAt } = existing;
+      return ok({ id, createdBy, body: b, createdAt });
+    }
+    const answer = {
+      id: this.server.id(),
+      createdBy: me,
+      body: text,
+      createdAt: new Date().toISOString(),
+    };
+    this.server.answers.push({ ...answer, spaceId, day, clientId });
+    this.server.changed(spaceId, 'prompt_answers');
+    return ok(answer);
+  }
+
+  async listHistory(): Promise<Result<HistoryDay[]>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space) return ok([]);
+    const me = this.#session.userId;
+    const days = this.server.dailyPrompts
+      .filter((d) => d.spaceId === space.id)
+      .sort((a, b) => b.day.localeCompare(a.day));
+    return ok(
+      days.flatMap((d): HistoryDay[] => {
+        const prompt = PROMPTS.find((p) => p.id === d.promptId);
+        if (!prompt) return [];
+        const all = this.server.answers.filter((a) => a.spaceId === space.id && a.day === d.day);
+        const answered = all.some((a) => a.createdBy === me);
+        const answers = all
+          .filter((a) => a.createdBy === me || answered)
+          .map(({ id, createdBy, body, createdAt }) => ({ id, createdBy, body, createdAt }));
+        return [{ day: d.day, prompt, answers }];
+      }),
+    );
+  }
+
+  async setHomeTimezone(tz: string): Promise<Result<void>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    } catch {
+      return err('validation', 'invalid_timezone');
+    }
+    space.homeTimezone = tz;
+    this.server.changed(space.id, 'spaces');
     return ok(undefined);
   }
 

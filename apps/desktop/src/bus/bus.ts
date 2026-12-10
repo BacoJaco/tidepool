@@ -38,6 +38,15 @@ export function parseRequest(raw: unknown): BusEnvelope<BusRequest> | null {
       if (typeof body !== 'string' || body.length > 2000) return null;
       return { t: 'question:submit', body, requestId };
     }
+    case 'question:draftGet':
+    case 'question:draftSet': {
+      const day = raw['day'];
+      if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+      if (raw['t'] === 'question:draftGet') return { t: 'question:draftGet', day, requestId };
+      const body = raw['body'];
+      if (typeof body !== 'string' || body.length > 2000) return null;
+      return { t: 'question:draftSet', day, body, requestId };
+    }
     case 'window:openMain': {
       const route = raw['route'];
       if (route === undefined) return { t: 'window:openMain', requestId };

@@ -5,7 +5,7 @@ import type { DataSource } from './datasource/types.ts';
 import { secureStorageAdapter } from './auth/secure-storage.ts';
 import { Outbox } from './outbox/outbox.ts';
 import type { SecureStore } from './platform/index.ts';
-import { SyncService } from './sync/sync-service.ts';
+import { answerOutboxHandler, SyncService } from './sync/sync-service.ts';
 import { WeatherService } from './weather/forecast.ts';
 
 export interface BackendConfig {
@@ -33,6 +33,7 @@ export function createBackend(cfg: BackendConfig): {
     server.addUser('turtle@test.local', 'tidepool-local-dev');
     server.autoPartnerMs = 3000;
     server.demoHeartMs = 60_000;
+    server.demoAnswerMs = 20_000;
     ds = new FakeDataSource(server);
   } else {
     ds = new SupabaseDataSource({
@@ -46,8 +47,8 @@ export function createBackend(cfg: BackendConfig): {
     });
   }
   const db = new TidepoolDB();
-  // Outbox handlers are registered as features that write offline land.
-  const outbox = new Outbox(new DexieOutboxStore(db), {});
+  // Writes that can wait for the network. Hearts deliberately aren't here (ADR-031).
+  const outbox = new Outbox(new DexieOutboxStore(db), { answer: answerOutboxHandler(ds) });
   const sync = new SyncService(ds, new DexieSyncCache(db), { outbox });
   const weather = new WeatherService({
     store: {

@@ -13,6 +13,8 @@ export {
   type SyncState,
   type SyncStatus,
   type IncomingHearts,
+  type PartnerAnswered,
+  answerOutboxHandler,
 } from './sync/sync-service.ts';
 export {
   DEFAULT_NOTIFY,
