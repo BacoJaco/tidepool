@@ -60,5 +60,8 @@ describe('pixelSize', () => {
     }
     expect(pixelSize(1)).toBe(2);
     expect(pixelSize(1.25)).toBeCloseTo(2.4);
+    expect(pixelSize(1, 1)).toBe(1);
+    expect(pixelSize(1.25, 1)).toBeCloseTo(0.8);
+    expect(pixelSize(3, 1)).toBe(1);
   });
 });

@@ -114,6 +114,7 @@
 </script>
 
 <form class="stack" onsubmit={submit}>
+  <h3 class="group">{t('profile.groupYou')}</h3>
   <fieldset class="stack">
     <legend>{t('profile.avatar')}</legend>
     <div class="avatars">
@@ -136,6 +137,7 @@
     <input maxlength="40" autocomplete="nickname" required bind:value={displayName} />
   </label>
 
+  <h3 class="group rule">{t('profile.groupPlace')}</h3>
   <div class="field stack">
     <span>{t('profile.city')} <span class="small">({t('common.optional')})</span></span>
     {#if cityLabel}
@@ -199,6 +201,18 @@
 </form>
 
 <style>
+  .group {
+    font-family: var(--font-small);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    letter-spacing: var(--P);
+  }
+  .group.rule {
+    border-top: var(--P) solid var(--rule);
+    padding-top: var(--space-2);
+  }
   fieldset {
     border: 0;
     padding: 0;
@@ -210,7 +224,7 @@
   }
   .avatars {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(90 * var(--P)), 1fr));
     gap: var(--space-1);
   }
   .avatar {
@@ -219,7 +233,6 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-1);
-    min-height: 120px;
     padding: var(--space-1);
     border: var(--frame-w) solid transparent;
     border-image: var(--frame) 3 fill / var(--frame-w) stretch;

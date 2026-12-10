@@ -54,6 +54,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 ## Look
 
-- Ported from `docs/design/tidepool-mockup.html`. One art pixel is `--P` CSS pixels, chosen so it covers a whole number of screen pixels at any display scaling (2 at 100%, 3 at 125–150%). Fonts are Jersey 10 (text), Jersey 15 (headings) and Tiny5 (small print), bundled in `packages/ui/tokens/fonts`.
+- Ported from `docs/design/tidepool-mockup.html`. Everything sits on one pixel grid: one art pixel is `--P` CSS pixels, chosen so it covers a whole screen pixel at any display scaling (about one screen pixel; two on phones and other dense screens). Small print (Tiny5) is drawn at twice the grid. Spacing and card widths are in grid units too. Click targets are 30 px with a mouse and 44 px on touch screens. Fonts are Jersey 10 (text), Jersey 15 (headings) and Tiny5 (small print), bundled in `packages/ui/tokens/fonts`.
+- Settings is split into sections in a tab row (Profile, Your character for the fish, This PC on desktop, Account, About), one shown at a time.
 - Panels, buttons and fields are drawn with 8×8 pixel frames used as `border-image`. `Look.svelte` sets the colours on `<html>` from the time of day where you are (light glass with dark text by day, dark glass at night), your character (buttons) and your partner's (name tags, strip marker).
 - Both apps put one full-window beach scene behind everything. The home screen (desktop) and Glance tab (phone) are the scene itself, with a status strip on top and an icon menu at the bottom. Other screens float over it as cards, and the scene is decoration only there.

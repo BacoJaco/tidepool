@@ -81,7 +81,7 @@
     padding: var(--space-3) var(--space-2);
   }
   .narrow :global(.card) {
-    width: min(520px, 100%);
+    width: min(calc(420 * var(--P)), 100%);
   }
   .center {
     width: fit-content;
@@ -90,7 +90,7 @@
   .demo {
     position: fixed;
     z-index: 5;
-    top: calc(22 * var(--P) + env(safe-area-inset-top));
+    top: calc(36 * var(--P) + env(safe-area-inset-top));
     right: var(--space-1);
     margin: 0;
     white-space: nowrap;

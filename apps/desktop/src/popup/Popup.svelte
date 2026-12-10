@@ -178,12 +178,12 @@
     align-items: center;
   }
   footer .primary {
-    flex: 1;
+    margin-right: auto;
   }
   .icon {
     display: grid;
     place-items: center;
-    width: 44px;
+    width: var(--hit);
     padding: 0;
   }
 </style>
