@@ -6,6 +6,10 @@ fn main() {
             "secure_store_get",
             "secure_store_set",
             "secure_store_delete",
+            "tray_set_state",
+            "tray_set_tooltip",
+            "open_main",
+            "app_quit",
         ]),
     ))
     .expect("failed to run tauri-build");

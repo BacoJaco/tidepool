@@ -140,3 +140,17 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** per-person look options are stored in the existing `profiles.theme` jsonb and parsed by `parseTheme` (unknown keys and bad values fall back to defaults). The first option is `fishBall`: the fish leaves the tidepool and rolls along the sand beside the turtle in a water ball. It is off by default, and the partner sees it too. Saving the profile form without a theme keeps the stored one.
 - **Consequences:** no migration for new look options; the RLS "update own profile" policy already covers writes.
+
+## ADR-027: Tray icon states drawn in Rust from the app icon
+
+- **Decision:** the unread dot, offline dimming, paused-server "!" and incoming-heart frames are drawn over the 32 px app icon at startup in Rust, instead of shipping a PNG per state.
+- **Consequences:** no extra assets to keep in sync with the icon; the art can be swapped for sprite frames during design polish without changing the commands.
+
+## ADR-028: The popup may quit the app directly
+
+- **Context:** §6.5 limits the popup to events, hiding itself and `open_main`. Quit lives in the popup footer and must always be reachable.
+- **Decision:** the popup also gets `app_quit`, so Quit works even when the host window is unresponsive. It still has no fs, dialog, secure store, notification or network access.
+
+## ADR-029: "Pause notifications" waits for notifications
+
+- **Decision:** the popup footer ships with Open, Settings and Quit. The pause options arrive with the notification work, so the button never does nothing.

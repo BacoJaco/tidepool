@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tray-set-state"
+description = "Enables the tray_set_state command without any pre-configured scope."
+commands.allow = ["tray_set_state"]
+
+[[permission]]
+identifier = "deny-tray-set-state"
+description = "Denies the tray_set_state command without any pre-configured scope."
+commands.deny = ["tray_set_state"]

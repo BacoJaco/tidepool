@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-autostart": "2.7.0",
     "@tidepool/core": "workspace:*",
     "@tidepool/ui": "workspace:*"
   },

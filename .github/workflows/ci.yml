@@ -31,6 +31,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Popup has no server client
+        run: node scripts/check-popup-bundle.mjs
       - name: pnpm audit
         run: pnpm audit --audit-level high
       # Only reads Cargo.lock, so it runs here (the Windows image lacks tools the installer needs).

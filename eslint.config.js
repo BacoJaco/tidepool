@@ -36,6 +36,35 @@ export default ts.config(
     },
   },
   {
+    // §6.5: the tray popup never touches the server; it asks the host window over the bus.
+    files: ['apps/desktop/src/popup/**', 'apps/desktop/src/bus/**'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@tidepool/core',
+              allowTypeImports: true,
+              message:
+                'The popup may only import types from @tidepool/core (use @tidepool/core/i18n for strings).',
+            },
+          ],
+          patterns: [
+            {
+              group: ['@supabase/*', 'dexie'],
+              message: 'The popup must not reach the server or the cache.',
+            },
+            {
+              group: ['**/host/**', '**/platform/**'],
+              message: 'The popup must not import host code.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // §5: packages/core must stay framework- and platform-agnostic.
     files: ['packages/core/**/*.ts'],
     rules: {

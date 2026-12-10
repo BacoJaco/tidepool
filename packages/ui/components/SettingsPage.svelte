@@ -4,8 +4,20 @@
   import CharacterSettings from './CharacterSettings.svelte';
   import Card from './Card.svelte';
   import ProfileForm from './ProfileForm.svelte';
+  import type { Snippet } from 'svelte';
 
-  let { sync, app, version }: { sync: SyncService; app: SyncState; version: string } = $props();
+  let {
+    sync,
+    app,
+    version,
+    extra,
+  }: {
+    sync: SyncService;
+    app: SyncState;
+    version: string;
+    /** App-specific settings cards, shown before Account. */
+    extra?: Snippet;
+  } = $props();
 </script>
 
 <div class="stack page">
@@ -25,6 +37,8 @@
       <CharacterSettings {sync} {app} />
     </Card>
   {/if}
+
+  {@render extra?.()}
 
   <Card>
     <div class="stack"><AccountSettings {sync} {app} /></div>
