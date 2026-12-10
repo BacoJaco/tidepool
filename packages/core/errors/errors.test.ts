@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { err, ok } from './index.ts';
+import { err, ok, toAppError } from './index.ts';
 
 describe('Result helpers', () => {
   it('wraps values', () => {
@@ -21,5 +21,41 @@ describe('Result helpers', () => {
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.error.message).not.toMatch(/^error\./);
     }
+  });
+});
+
+describe('toAppError', () => {
+  it('maps server reason codes raised by RPCs', () => {
+    expect(toAppError({ code: 'P0001', message: 'rate_limited' }).code).toBe('rate_limited');
+    expect(toAppError({ code: 'P0001', message: 'already_in_space' })).toMatchObject({
+      code: 'conflict',
+      reason: 'already_in_space',
+    });
+  });
+
+  it('maps Postgres codes', () => {
+    expect(toAppError({ code: '42501', message: 'new row violates row-level security' }).code).toBe(
+      'forbidden',
+    );
+    expect(toAppError({ code: '23505', message: 'duplicate key' }).code).toBe('conflict');
+    expect(toAppError({ code: '23514', message: 'check' }).code).toBe('validation');
+  });
+
+  it('maps auth error codes', () => {
+    expect(toAppError({ code: 'invalid_credentials', status: 400 })).toMatchObject({
+      code: 'auth',
+      reason: 'invalid_credentials',
+    });
+    expect(toAppError({ code: 'weak_password', status: 422 }).reason).toBe('weak_password');
+  });
+
+  it('detects network failures', () => {
+    expect(toAppError(new TypeError('Failed to fetch')).code).toBe('offline');
+  });
+
+  it('never forwards raw server text', () => {
+    const e = toAppError({ code: 'XX000', message: 'secret internal detail' });
+    expect(e.code).toBe('server');
+    expect(e.message).not.toContain('secret');
   });
 });

@@ -1,5 +1,21 @@
-// Framework-agnostic core. Never import Svelte or Tauri here (§5, enforced by ESLint).
-export { t, type MessageKey } from './i18n/index.ts';
-export { type AppError, type AppErrorCode, type Result, ok, err } from './errors/index.ts';
+// Framework-agnostic core. Never import Svelte or Tauri here (enforced by ESLint).
+export { t, hasMessage, type MessageKey } from './i18n/index.ts';
+export * from './errors/index.ts';
+export type * from './datasource/types.ts';
+export { SupabaseDataSource, AUTH_STORAGE_KEY } from './datasource/supabase.ts';
+export { FakeDataSource, FakeServer } from './datasource/fake.ts';
+export type { SecureStore, Notifier, FileSaver } from './platform/index.ts';
+export { secureStorageAdapter } from './auth/secure-storage.ts';
+export { TidepoolDB, DexieSyncCache, DexieOutboxStore, type SyncCache } from './cache/db.ts';
+export { Outbox, MemoryOutboxStore, backoffDelay, type OutboxItem } from './outbox/outbox.ts';
+export { SyncService, type SyncState, type SyncStatus } from './sync/sync-service.ts';
+export { detectTimezone, listTimezones, isValidTimezone } from './time/timezone.ts';
+export {
+  OpenMeteoGeocoder,
+  WEATHER_ATTRIBUTION,
+  type Place,
+  type Geocoder,
+} from './weather/geocode.ts';
+export { createBackend, type BackendConfig } from './backend.ts';
 
 export const APP_NAME = 'Tidepool';
