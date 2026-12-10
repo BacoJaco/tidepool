@@ -5,11 +5,10 @@
   "type": "module",
   "exports": {
     "./tokens/base.css": "./tokens/base.css",
-    "./tokens/fish.css": "./tokens/fish.css",
-    "./tokens/turtle.css": "./tokens/turtle.css",
     "./tokens": "./tokens/index.ts",
     "./components/*": "./components/*",
-    "./scene/*": "./scene/*"
+    "./scene/*": "./scene/*",
+    "./look/*": "./look/*"
   },
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"

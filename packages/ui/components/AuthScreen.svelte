@@ -51,16 +51,15 @@
 </script>
 
 <div class="wrap">
-  <Card>
+  <Card speaker={t('app.name')}>
     <form class="stack" onsubmit={submit}>
-      <h1 class="pixel brand">{t('app.name')}</h1>
-      <h2>
+      <h1>
         {mode === 'signIn'
           ? t('auth.signIn.title')
           : mode === 'signUp'
             ? t('auth.signUp.title')
             : t('auth.forgot.title')}
-      </h2>
+      </h1>
 
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
@@ -113,12 +112,8 @@
 
 <style>
   .wrap {
-    width: min(420px, 100%);
+    width: min(520px, 100%);
     margin: 0 auto;
-  }
-  .brand {
-    color: var(--accent);
-    font-size: var(--fs-28);
   }
   .links {
     display: flex;

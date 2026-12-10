@@ -4,16 +4,16 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 ## Status
 
-| Piece               | Path                     | State                                                                                                                                                       |
-| ------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop host window | `apps/desktop/src/host`  | Onboarding, beach scene, settings (+ start with Windows, diagnostics); owns the backend; serves the popup and drives the tray                               |
-| Desktop popup       | `apps/desktop/src/popup` | Partner's name and local time, the beach scene, Open / Settings / Quit; data only through the bus                                                           |
-| Host⇄popup bus      | `apps/desktop/src/bus`   | Typed requests (5 s timeout → offline) and pushed view-model updates over Tauri events                                                                      |
-| Rust core           | `apps/desktop/src-tauri` | Tray (icon states, tooltip), popup window, single instance, autostart, window state, rotating logs, `secure_store_*`, `tray_set_*`, `open_main`, `app_quit` |
-| Phone PWA           | `apps/phone`             | Onboarding, install guide, password reset, tabs, settings                                                                                                   |
-| Core                | `packages/core`          | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers                               |
-| UI                  | `packages/ui`            | Theme tokens, shared screens (auth, profile, pairing, settings, onboarding gate)                                                                            |
-| Supabase            | `supabase/`              | Folders only (phase 1)                                                                                                                                      |
+| Piece               | Path                     | State                                                                                                                                                            |
+| ------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop host window | `apps/desktop/src/host`  | Onboarding, beach scene, settings (+ start with Windows, diagnostics); owns the backend; serves the popup and drives the tray                                    |
+| Desktop popup       | `apps/desktop/src/popup` | Partner's name and local time, the beach scene, Open / Settings / Quit; data only through the bus                                                                |
+| Host⇄popup bus      | `apps/desktop/src/bus`   | Typed requests (5 s timeout → offline) and pushed view-model updates over Tauri events                                                                           |
+| Rust core           | `apps/desktop/src-tauri` | Tray (icon states, tooltip), popup window, single instance, autostart, window state, rotating logs, `secure_store_*`, `tray_set_*`, `open_main`, `app_quit`      |
+| Phone PWA           | `apps/phone`             | Onboarding, install guide, password reset, tabs, settings                                                                                                        |
+| Core                | `packages/core`          | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers                                    |
+| UI                  | `packages/ui`            | Pixel look (`look/`, `tokens/base.css`, bundled fonts), beach scene, shared screens (auth, profile, pairing, settings, onboarding gate), status strip, icon menu |
+| Supabase            | `supabase/`              | Folders only (phase 1)                                                                                                                                           |
 
 ## Rules
 
@@ -51,3 +51,9 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 - **Sleep:** a gap of over 90 s between the host's 30 s ticks means the PC slept, so it refreshes everything.
 - **Logs:** `%LOCALAPPDATA%\com.tidepool.app\logs\tidepool.log`, 1 MB per file, last 5 kept. Lifecycle events and error codes only. "Copy diagnostics" in Settings copies the version, Windows version, sync status, last sync time and recent error codes.
 - **Popup isolation:** its capability allows only events, hiding itself, `open_main` and `app_quit` (Quit must work even if the host is stuck). ESLint blocks server, cache and host imports in popup and bus code, and CI scans the built popup bundle for the server client (`scripts/check-popup-bundle.mjs`).
+
+## Look
+
+- Ported from `docs/design/tidepool-mockup.html`. One art pixel is `--P` CSS pixels, chosen so it covers a whole number of screen pixels at any display scaling (2 at 100%, 3 at 125–150%). Fonts are Jersey 10 (text), Jersey 15 (headings) and Tiny5 (small print), bundled in `packages/ui/tokens/fonts`.
+- Panels, buttons and fields are drawn with 8×8 pixel frames used as `border-image`. `Look.svelte` sets the colours on `<html>` from the time of day where you are (light glass with dark text by day, dark glass at night), your character (buttons) and your partner's (name tags, strip marker).
+- Both apps put one full-window beach scene behind everything. The home screen (desktop) and Glance tab (phone) are the scene itself, with a status strip on top and an icon menu at the bottom. Other screens float over it as cards, and the scene is decoration only there.

@@ -21,7 +21,7 @@
 </script>
 
 <div class="screen">
-  <Card>
+  <Card speaker={t('app.name')}>
     {#if done}
       <div class="stack">
         <p role="status">{t('auth.passwordUpdated')}</p>

@@ -107,6 +107,7 @@ export const en = {
 
   'nav.home': 'Home',
   'nav.settings': 'Settings',
+  'nav.label': 'Sections',
 
   'settings.title': 'Settings',
   'settings.profile': 'Profile',
@@ -165,6 +166,7 @@ export const en = {
   'phone.tab.add': 'Add',
   'phone.tab.glance': 'Glance',
   'phone.tab.settings': 'Settings',
+  'phone.tabs': 'Tabs',
 
   'avatar.fish': 'Fish',
   'avatar.turtle': 'Turtle',

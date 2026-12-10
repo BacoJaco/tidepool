@@ -9,7 +9,7 @@
 </script>
 
 <div class="screen">
-  <Card>
+  <Card speaker={t('app.name')}>
     <div class="stack">
       <h1>{t('install.title')}</h1>
       <p>

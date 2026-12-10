@@ -13,6 +13,7 @@
   } from '@tidepool/core';
   import { onMount, untrack } from 'svelte';
   import { AVATAR_EMOJI } from '../tokens/index.ts';
+  import CharacterSprite from './CharacterSprite.svelte';
 
   let {
     sync,
@@ -119,7 +120,11 @@
       {#each avatars as a (a.id)}
         <label class="avatar" class:selected={avatarId === a.id}>
           <input type="radio" name="avatar" value={a.id} bind:group={avatarId} class="sr-only" />
-          <span class="emoji" aria-hidden="true">{AVATAR_EMOJI[a.id] ?? '✨'}</span>
+          {#if a.id === 'fish' || a.id === 'turtle'}
+            <CharacterSprite kind={a.id} />
+          {:else}
+            <span class="emoji" aria-hidden="true">{AVATAR_EMOJI[a.id] ?? '✨'}</span>
+          {/if}
           <span>{t(`avatar.${a.id}` as MessageKey)}</span>
         </label>
       {/each}
@@ -212,19 +217,22 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: var(--space-2);
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    border: 2px solid transparent;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    min-height: 120px;
+    padding: var(--space-1);
+    border: var(--frame-w) solid transparent;
+    border-image: var(--frame) 3 fill / var(--frame-w) stretch;
     cursor: pointer;
   }
   .avatar.selected {
-    border-color: var(--accent);
+    color: var(--accent-strong);
+    outline: var(--P) solid var(--accent-strong);
+    outline-offset: var(--P);
   }
   .avatar:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline: var(--P) solid var(--accent-strong);
+    outline-offset: var(--P);
   }
   .emoji {
     font-size: 40px;

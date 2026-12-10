@@ -3,7 +3,11 @@
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
-  import { themeForAvatar } from '@tidepool/ui/tokens';
+  import Icon from '@tidepool/ui/components/Icon.svelte';
+  import IconNav from '@tidepool/ui/components/IconNav.svelte';
+  import Look from '@tidepool/ui/components/Look.svelte';
+  import Strip from '@tidepool/ui/components/Strip.svelte';
+  import type { IconName } from '@tidepool/ui/look/icons.ts';
   import { onMount } from 'svelte';
   import { backend } from './backend.ts';
   import InstallGuide from './InstallGuide.svelte';
@@ -54,80 +58,99 @@
     };
   });
 
-  $effect(() => {
-    const theme = themeForAvatar($sync.me?.avatarId);
-    document.body.dataset.theme = theme;
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'fish' ? '#1a1016' : '#0f1222');
-  });
+  const ICON: Record<Tab, IconName> = {
+    snap: 'snap',
+    heart: 'heart',
+    question: 'question',
+    add: 'add',
+    glance: 'home',
+    settings: 'settings',
+  };
+  const ready = $derived($sync.status === 'ready' && !!$sync.me && installSeen);
 </script>
 
-{#if resetting && $sync.status === 'ready'}
-  <NewPassword {sync} onDone={finishReset} />
-{:else}
-  <Onboarding {sync} app={$sync} demo={fake}>
-    {#if !installSeen}
-      <InstallGuide onDone={finishInstall} />
-    {:else}
-      <main>
-        {#if active === 'settings'}
-          <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
-        {:else if active === 'glance'}
-          <div class="glance">
-            <h1 class="sr-only">{t('scene.title')}</h1>
-            <PoolScene me={$sync.me} partner={$sync.partner} />
-          </div>
-        {:else}
-          <div class="stack">
-            <h1>{t(`phone.tab.${active}` as MessageKey)}</h1>
-            <p class="muted">{t('home.comingSoon')}</p>
-          </div>
-        {/if}
-      </main>
+<Look me={$sync.me} partner={$sync.partner} />
 
-      <nav aria-label="Tabs">
-        {#each tabs as tab (tab)}
-          <button
-            class:active={active === tab}
-            aria-current={active === tab ? 'page' : undefined}
-            onclick={() => (active = tab)}
-          >
-            {t(`phone.tab.${tab}` as MessageKey)}
-          </button>
-        {/each}
-      </nav>
-    {/if}
-  </Onboarding>
-{/if}
+<div class="backdrop">
+  <PoolScene me={$sync.me} partner={$sync.partner} decor={!(ready && active === 'glance')} />
+</div>
+
+<div class="layer">
+  {#if resetting && $sync.status === 'ready'}
+    <NewPassword {sync} onDone={finishReset} />
+  {:else}
+    <Onboarding {sync} app={$sync} demo={fake}>
+      {#if !installSeen}
+        <InstallGuide onDone={finishInstall} />
+      {:else}
+        <h1 class="sr-only">
+          {active === 'glance' ? t('scene.title') : t(`phone.tab.${active}` as MessageKey)}
+        </h1>
+        <div class="top"><Strip me={$sync.me} partner={$sync.partner} /></div>
+        {#if active === 'settings'}
+          <main class="sheet scroll">
+            <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
+          </main>
+        {:else if active !== 'glance'}
+          <main class="sheet">
+            <div class="panel stack">
+              <h2 class="row">
+                <Icon name={ICON[active]} />{t(`phone.tab.${active}` as MessageKey)}
+              </h2>
+              <p class="muted small">{t('home.comingSoon')}</p>
+            </div>
+          </main>
+        {/if}
+        <div class="bottom">
+          <IconNav
+            label={t('phone.tabs')}
+            current={active}
+            items={tabs.map((tab) => ({
+              key: tab,
+              icon: ICON[tab],
+              label: t(`phone.tab.${tab}` as MessageKey),
+            }))}
+            onPick={(tab) => (active = tab)}
+          />
+        </div>
+      {/if}
+    </Onboarding>
+  {/if}
+</div>
 
 <style>
-  main {
-    padding: calc(var(--space-3) + env(safe-area-inset-top)) var(--space-2) 96px;
-  }
-  .glance {
-    height: calc(100dvh - 96px - var(--space-3) - env(safe-area-inset-top));
-    min-height: 320px;
-  }
-  nav {
+  .backdrop {
     position: fixed;
-    inset: auto 0 0 0;
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    padding-bottom: env(safe-area-inset-bottom);
-    background: var(--surface-1);
-    border-top: 1px solid color-mix(in srgb, var(--metal) 30%, transparent);
+    inset: 0;
+    z-index: 0;
   }
-  nav button {
-    min-height: 56px;
-    padding: 4px;
-    background: none;
-    border: 0;
-    border-radius: 0;
-    color: var(--text-muted);
-    font-size: var(--fs-12);
+  .layer {
+    position: relative;
+    z-index: 1;
+    min-height: 100dvh;
+    pointer-events: none;
   }
-  nav button.active {
-    color: var(--accent);
+  .layer > :global(*) {
+    pointer-events: auto;
+  }
+  .top {
+    position: fixed;
+    top: env(safe-area-inset-top);
+    left: 0;
+    right: 0;
+  }
+  .sheet {
+    position: fixed;
+    top: calc(24 * var(--P) + env(safe-area-inset-top));
+    bottom: calc(36 * var(--P) + env(safe-area-inset-bottom));
+    left: var(--space-1);
+    right: var(--space-1);
+    padding: var(--space-1) 0;
+  }
+  .bottom {
+    position: fixed;
+    bottom: calc(4 * var(--P) + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
   }
 </style>
