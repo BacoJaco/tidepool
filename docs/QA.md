@@ -14,3 +14,6 @@ Run on the installed build. Fill in per release.
 - [ ] Heart chimes: each one previews from Settings and the volume slider changes it
 - [ ] Settings → Account → Download my data: the Save dialog opens, the ZIP opens in Explorer, and photos and `data.json` are inside
 - [ ] On the phone, Download my data opens the share sheet (iPhone) or downloads the ZIP (Android)
+- [ ] Clean install on a fresh Windows user account: SmartScreen shows More info → Run anyway, no admin prompt, the app starts in the tray, sign-in and pairing work
+- [ ] Installing a newer version over an older one keeps the sign-in and settings
+- [ ] Settings → About shows the version from the release tag
