@@ -39,11 +39,16 @@ async function device(server: FakeServer) {
     },
   }) as DataSource;
   const db = new TidepoolDB(`question-${++dbN}`);
-  const outbox = new Outbox(new DexieOutboxStore(db), { answer: answerOutboxHandler(ds) });
-  const sync = new SyncService(ds, new DexieSyncCache(db), { debounceMs: 5, outbox });
+  const store = new DexieOutboxStore(db);
+  const outbox: Outbox = new Outbox(
+    store,
+    { answer: answerOutboxHandler(ds) },
+    { onDrop: (item, e) => void sync.outboxDropped(item, e), schedule: () => {} },
+  );
+  const sync: SyncService = new SyncService(ds, new DexieSyncCache(db), { debounceMs: 5, outbox });
   services.push(sync);
   await sync.start();
-  return { sync, outbox, setOffline: (v: boolean) => (down = v) };
+  return { sync, outbox, store, setOffline: (v: boolean) => (down = v) };
 }
 
 function until(sync: SyncService, pred: (s: SyncState) => boolean): Promise<SyncState> {
@@ -108,12 +113,32 @@ describe('daily question', () => {
     expect(f.history[0]?.answers.map((a) => a.body).sort()).toEqual(['The sunset', 'Your laugh']);
   });
 
-  it('treats answering twice as success and keeps the first answer', async () => {
+  it('says so when you answer twice and keeps the first answer', async () => {
     const { fish } = await pair();
     await fish.sync.submitAnswer('First');
     const again = await fish.sync.submitAnswer('Second');
-    expect(again.ok).toBe(true);
+    expect(!again.ok && again.error.reason).toBe('already_answered');
     expect(fish.sync.state.today?.myAnswer?.body).toBe('First');
+  });
+
+  it('never puts an offline answer on a newer question; the words come back as a draft', async () => {
+    const { fish } = await pair();
+    fish.setOffline(true);
+    await fish.sync.submitAnswer('Written last night');
+    // Pretend the question it answered was yesterday's.
+    const [item] = await fish.store.all();
+    await fish.store.put({
+      ...item!,
+      payload: { ...(item!.payload as object), day: '2000-01-01' },
+    });
+
+    fish.setOffline(false);
+    await fish.outbox.flush();
+    await until(fish.sync, (s) => s.pendingAnswer === null);
+    await fish.sync.refreshAll();
+    expect(fish.sync.state.today?.myAnswer).toBeNull();
+    expect(await fish.store.all()).toEqual([]);
+    expect(await fish.sync.getDraft(fish.sync.state.today!.day)).toBe('Written last night');
   });
 
   it('keeps an offline answer in the outbox and sends it when back online', async () => {

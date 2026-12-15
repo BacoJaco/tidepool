@@ -118,11 +118,18 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(t1.value.prompt?.id).toBe(t2.value.prompt?.id);
     expect(Date.parse(t1.value.rolloverAt)).toBeGreaterThan(Date.now());
 
-    const mine = await fish.ds.submitAnswer(spaceId, 'Fish says hi', crypto.randomUUID());
+    const firstId = crypto.randomUUID();
+    const mine = await fish.ds.submitAnswer(spaceId, 'Fish says hi', firstId);
     if (!mine.ok) throw new Error(`submitAnswer failed: ${mine.error.code}`);
-    // Answering again is treated as success and keeps the first answer.
+    // A retry of the same answer hands back the stored one.
+    const retry = await fish.ds.submitAnswer(spaceId, 'Fish says hi', firstId);
+    expect(retry.ok && retry.value.id).toBe(mine.value.id);
+    // A different second answer is refused and the first one stays.
     const again = await fish.ds.submitAnswer(spaceId, 'Second try', crypto.randomUUID());
-    expect(again.ok && again.value.id).toBe(mine.value.id);
+    expect(!again.ok && again.error.reason).toBe('already_answered');
+    // An answer queued for a day that has ended is refused, not filed under today.
+    const stale = await fish.ds.submitAnswer(spaceId, 'Old', crypto.randomUUID(), '2000-01-01');
+    expect(!stale.ok && stale.error.reason).toBe('stale_day');
 
     const blind = await turtle.ds.getToday();
     expect(blind.ok && blind.value.partnerAnswered).toBe(true);
@@ -291,7 +298,7 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(left.ok && left.value).toEqual([]);
   });
 
-  it('keeps push subscriptions private to their owner', async () => {
+  it('keeps push subscriptions private and hands a phone to whoever signs in there', async () => {
     const { fish, turtle } = await pair();
     const sub = {
       endpoint: `https://push.example.test/${crypto.randomUUID()}`,
@@ -305,13 +312,17 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect((await fish.ds.savePushSubscription(sub)).ok).toBe(true);
     const seen = await turtle.ds.client.from('push_subscriptions').select('id');
     expect(seen.data).toEqual([]);
-    // Turtle can't take over or remove Fish's phone.
-    expect((await turtle.ds.savePushSubscription(sub)).ok).toBe(false);
+    // Turtle can't remove Fish's phone.
     await turtle.ds.deletePushSubscription(sub.endpoint);
     const mine = await fish.ds.client.from('push_subscriptions').select('endpoint');
     expect(mine.data).toEqual([{ endpoint: sub.endpoint }]);
-    expect((await fish.ds.deletePushSubscription(sub.endpoint)).ok).toBe(true);
-    const gone = await fish.ds.client.from('push_subscriptions').select('endpoint');
+    // The same phone, now signed in as Turtle: the endpoint (known only to that phone's push
+    // service) moves to Turtle, so Fish stops being notified there.
+    expect((await turtle.ds.savePushSubscription(sub)).ok).toBe(true);
+    const moved = await fish.ds.client.from('push_subscriptions').select('endpoint');
+    expect(moved.data).toEqual([]);
+    expect((await turtle.ds.deletePushSubscription(sub.endpoint)).ok).toBe(true);
+    const gone = await turtle.ds.client.from('push_subscriptions').select('endpoint');
     expect(gone.data).toEqual([]);
   });
 

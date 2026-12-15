@@ -57,10 +57,10 @@ select is(
 );
 select is((select count(*) from public.daily_prompts)::int, 1, 'one prompt row per day');
 
--- Fish answers with spoofed owner/space/day; the server stamps the real values.
+-- Fish answers with spoofed owner/space (and the "today" placeholder day); the server stamps the real values.
 select tests.login('fish');
 insert into public.prompt_answers (space_id, day, created_by, body)
-values (gen_random_uuid(), '2000-01-01', tests.id('turtle'), 'fish answer');
+values (gen_random_uuid(), '1970-01-01', tests.id('turtle'), 'fish answer');
 select results_eq(
   $$ select created_by, space_id, day::text from public.prompt_answers $$,
   $$ values (tests.id('fish'), tests.id('space'), tests.v('today')) $$,

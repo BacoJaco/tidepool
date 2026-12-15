@@ -33,7 +33,9 @@ export type AppErrorReason =
   | 'invalid_timezone'
   | 'photo_too_big'
   | 'photo_unsupported'
-  | 'already_snapped';
+  | 'already_snapped'
+  | 'already_answered'
+  | 'stale_day';
 
 export interface AppError {
   readonly code: AppErrorCode;
@@ -65,6 +67,7 @@ const SERVER_REASONS: Record<string, [AppErrorCode, AppErrorReason?]> = {
   no_space: ['forbidden', 'no_space'],
   not_authenticated: ['auth'],
   invalid_timezone: ['validation', 'invalid_timezone'],
+  stale_day: ['validation', 'stale_day'],
 };
 
 const PG_CODES: Record<string, AppErrorCode> = {
@@ -78,6 +81,7 @@ const PG_CODES: Record<string, AppErrorCode> = {
   '22P02': 'validation',
   PGRST301: 'auth',
   PGRST302: 'auth',
+  PGRST303: 'auth',
 };
 
 const AUTH_CODES: Record<string, [AppErrorCode, AppErrorReason?]> = {

@@ -33,7 +33,8 @@
 </script>
 
 <section class="stack" aria-labelledby="look-h">
-  <h2 id="look-h">{t('settings.look')}</h2>
+  <!-- The tab above already says "Look"; keep the name for screen readers only. -->
+  <h2 id="look-h" class="sr-only">{t('settings.look')}</h2>
 
   <p class="group" id="look-ui">{t('look.ui')}</p>
   <div class="row" role="radiogroup" aria-labelledby="look-ui">
@@ -108,10 +109,15 @@
     flex-wrap: wrap;
     gap: var(--space-1);
   }
+  /* Like the other switch rows: the switch sits level with its label, not the hint. */
   .line {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-2);
+  }
+  .line button {
+    flex: none;
+    min-width: calc(48 * var(--P));
   }
   .text {
     flex: 1;

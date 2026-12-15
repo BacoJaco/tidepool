@@ -47,7 +47,7 @@ import {
   type NotifyPrefs,
   type QuietHours,
 } from '../profile/prefs.ts';
-import type { Outbox, OutboxHandler } from '../outbox/outbox.ts';
+import type { Outbox, OutboxHandler, OutboxItem } from '../outbox/outbox.ts';
 
 export type SyncStatus =
   /** Starting up; nothing known yet. */
@@ -126,13 +126,15 @@ export interface PartnerAnswered {
 interface AnswerPayload {
   readonly spaceId: string;
   readonly body: string;
+  /** The day of the question it answers (missing in items queued by older versions). */
+  readonly day?: string;
 }
 
 /** The outbox handler that sends answers written offline. Register it under 'answer'. */
 export function answerOutboxHandler(ds: DataSource): OutboxHandler {
   return (item) => {
     const p = item.payload as AnswerPayload;
-    return ds.submitAnswer(p.spaceId, p.body, item.id);
+    return ds.submitAnswer(p.spaceId, p.body, item.id, p.day);
   };
 }
 
@@ -202,6 +204,7 @@ export class SyncService {
   readonly #uploadFiles = new Map<string, File | Blob>();
   #uploading: Promise<void> | null = null;
   #pushEndpoint: string | null = null;
+  #signOutHooks = new Set<() => Promise<void>>();
   #rolloverTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #debounceMs: number;
   readonly #safetyIntervalMs: number;
@@ -313,6 +316,18 @@ export class SyncService {
     return this.ds.requestPasswordReset(email);
   }
 
+  /**
+   * If the page was opened from a password-reset email, sign in with its token (works on any
+   * device). Call before `start()`. Returns false when the URL holds no reset token.
+   */
+  async openRecoveryLink(search: string): Promise<Result<boolean>> {
+    const params = new URLSearchParams(search);
+    const tokenHash = params.get('token_hash');
+    if (!tokenHash || params.get('type') !== 'recovery') return ok(false);
+    const res = await this.ds.verifyRecoveryLink(tokenHash);
+    return res.ok ? ok(true) : res;
+  }
+
   updatePassword(password: string) {
     return this.ds.updatePassword(password);
   }
@@ -333,7 +348,17 @@ export class SyncService {
     return res;
   }
 
+  /**
+   * Run something while still signed in, just before signing out (e.g. the phone app forgets
+   * this device's push subscription). Returns an unsubscribe function.
+   */
+  onBeforeSignOut(hook: () => Promise<void>): () => void {
+    this.#signOutHooks.add(hook);
+    return () => this.#signOutHooks.delete(hook);
+  }
+
   async signOut(scope: 'local' | 'global' = 'local'): Promise<Result<void>> {
+    for (const hook of this.#signOutHooks) await hook().catch(() => undefined);
     if (this.#pushEndpoint) await this.ds.deletePushSubscription(this.#pushEndpoint);
     this.#pushEndpoint = null;
     const res = await this.ds.signOut(scope);
@@ -383,13 +408,26 @@ export class SyncService {
     if (!space || space.status !== 'active') return err('forbidden', 'no_space');
     const text = body.trim();
     if (!text || text.length > 1000) return err('validation');
-    const res = await this.ds.submitAnswer(space.id, text, crypto.randomUUID());
+    const res = await this.ds.submitAnswer(space.id, text, crypto.randomUUID(), today?.day);
     if (res.ok) {
       await this.refreshAll();
       return ok({ pending: false, answer: res.value });
     }
+    if (res.error.reason === 'stale_day') {
+      // The question changed at midnight while it was being written: show the new one and keep
+      // the words in its box.
+      await this.refreshAll();
+      const now = this.#state.today;
+      if (now && !now.myAnswer && !(await this.getDraft(now.day)).trim())
+        await this.saveDraft(now.day, text);
+      return res;
+    }
     if ((res.error.code !== 'offline' && res.error.code !== 'paused') || !this.#outbox) return res;
-    await this.#outbox.enqueue('answer', { spaceId: space.id, body: text } satisfies AnswerPayload);
+    await this.#outbox.enqueue('answer', {
+      spaceId: space.id,
+      body: text,
+      ...(today ? { day: today.day } : {}),
+    } satisfies AnswerPayload);
     const pendingAnswer = { day: today?.day ?? '', body: text };
     this.#set({ ...this.#state, pendingAnswer });
     await this.#saveSnapshot();
@@ -405,6 +443,14 @@ export class SyncService {
     const today = this.#state.today;
     if (!space || space.status !== 'active' || !today) return err('forbidden', 'no_space');
     if (today.mySnapshot) return err('conflict', 'already_snapped');
+    // Just past midnight the cached day is stale, and the upload path must name the new day.
+    let day = today.day;
+    if (Date.parse(today.rolloverAt) <= this.#now().getTime()) {
+      await this.refreshAll();
+      const fresh = this.#state.today;
+      if (fresh?.mySnapshot) return err('conflict', 'already_snapped');
+      if (fresh) day = fresh.day;
+    }
     let photo;
     try {
       photo = await preparePhoto(file, this.#photoCodec);
@@ -412,9 +458,7 @@ export class SyncService {
       const problem = e instanceof PhotoError ? e.problem : 'unsupported';
       return err('validation', problem === 'too_big' ? 'photo_too_big' : 'photo_unsupported');
     }
-    return this.#thenRefresh(
-      this.ds.uploadSnapshot(space.id, today.day, photo, crypto.randomUUID()),
-    );
+    return this.#thenRefresh(this.ds.uploadSnapshot(space.id, day, photo, crypto.randomUUID()));
   }
 
   /**
@@ -592,6 +636,26 @@ export class SyncService {
   }
 
   /** The unsent draft for a day (kept in the cache, so a closed popup never loses text). */
+  /**
+   * The outbox gave up on a write that can never succeed. Clear its "waiting" state; an answer to
+   * a question that has since ended goes back into today's box as a draft so the words aren't lost.
+   */
+  async outboxDropped(item: OutboxItem, error: AppError): Promise<void> {
+    if (item.kind === 'answer') {
+      const p = item.payload as AnswerPayload;
+      const today = this.#state.today;
+      if (error.reason === 'stale_day' && today && !today.myAnswer) {
+        const draft = await this.getDraft(today.day);
+        if (!draft.trim()) await this.saveDraft(today.day, p.body);
+      }
+      this.#set({ ...this.#state, pendingAnswer: null });
+    } else if (item.kind === 'bucket') {
+      const pendingBucket = this.#state.pendingBucket.filter((p) => p.id !== item.id);
+      this.#set({ ...this.#state, pendingBucket });
+    }
+    await this.#saveSnapshot();
+  }
+
   async getDraft(day: string): Promise<string> {
     const v = await this.cache.getValue(`draft:${day}`).catch(() => '');
     return typeof v === 'string' ? v : '';

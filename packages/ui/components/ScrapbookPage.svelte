@@ -288,7 +288,7 @@
     >
       {#if dragging}<p class="dropnote glass">{t('book.dropHere')}</p>{/if}
       {#if app.scrapbook.length}
-        <div class="glass filters">
+        <div class="panel filters">
           <input
             type="search"
             bind:value={query}
@@ -381,7 +381,7 @@
     color: var(--accent-strong);
   }
   .add {
-    margin-left: auto;
+    margin: calc(2 * var(--P)) calc(2 * var(--P)) calc(2 * var(--P)) auto;
   }
   .filters {
     display: grid;
@@ -429,6 +429,12 @@
   .masonry {
     columns: 3 calc(150 * var(--P));
     column-gap: var(--space-1);
+  }
+  /* Phones and narrow windows: one full-width column rather than two thin ones. */
+  @media (max-width: 480px) {
+    .masonry {
+      columns: 1;
+    }
   }
   .card {
     display: grid;

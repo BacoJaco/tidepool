@@ -282,7 +282,17 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
+      // The reset link carries a token the app checks itself, so it works on any device (the
+      // default PKCE link only works in the browser that asked for it). Use the same template
+      // on the hosted project: Authentication -> Emails -> Reset Password.
+      "template": {
+        "recovery": {
+          "subject": "Reset your Tidepool password",
+          "content_path": "./supabase/templates/recovery.html",
+        },
+      },
+
+      // Other templates can be customized the same way:
       // "template": {
       //   "invite": {
       //     "subject": "You have been invited",

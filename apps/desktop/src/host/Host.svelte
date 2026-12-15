@@ -117,7 +117,11 @@
       ? heartsToday($sync.pings, $sync.session.userId, now, $sync.me.timezone)
       : null,
   );
-  const ready = $derived($sync.status === 'ready' && !!$sync.me && tourDone);
+  // Paired as Onboarding decides it; before that its cards cover the beach, so no name tags.
+  const paired = $derived(
+    ($sync.space?.memberIds.length ?? 0) >= 2 || $sync.space?.status === 'dissolved',
+  );
+  const ready = $derived($sync.status === 'ready' && !!$sync.me && paired && tourDone);
   const go = (r: string) => (location.hash = '#' + r);
 </script>
 
@@ -255,19 +259,22 @@
   }
   .sheet {
     position: fixed;
-    top: calc(36 * var(--P));
+    top: calc(36 * var(--P) + var(--demo-h, 0px));
     bottom: calc(var(--hit) + 14 * var(--P));
     left: 50%;
     transform: translateX(-50%);
     width: min(calc(540 * var(--P)), calc(100% - 2 * var(--space-2)));
     padding: var(--space-1) 0;
-    animation: rise 0.24s steps(6) both;
+    animation: rise 0.15s steps(3) both;
   }
+  /* A short fade with a small lift, so a quick click after switching lands where it looks. */
   @keyframes rise {
     from {
-      transform: translate(-50%, 48px);
+      opacity: 0;
+      transform: translate(-50%, 6px);
     }
     to {
+      opacity: 1;
       transform: translateX(-50%);
     }
   }

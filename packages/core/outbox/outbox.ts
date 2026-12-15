@@ -29,6 +29,8 @@ export interface OutboxOptions {
   uuid?: () => string;
   /** Called when an item is dropped because it can never succeed (validation/forbidden). */
   onDrop?: (item: OutboxItem, error: AppError) => void;
+  /** Runs a retry later (default setTimeout); tests pass their own. */
+  schedule?: (run: () => void, ms: number) => void;
 }
 
 export const MAX_BACKOFF_MS = 60_000;
@@ -53,6 +55,8 @@ export class Outbox {
   readonly #random: () => number;
   readonly #uuid: () => string;
   readonly #onDrop: OutboxOptions['onDrop'];
+  readonly #schedule: (run: () => void, ms: number) => void;
+  #retryAt = Infinity;
   #flushing: Promise<void> | null = null;
   #listeners = new Set<(pending: number) => void>();
 
@@ -65,6 +69,7 @@ export class Outbox {
     this.#random = opts.random ?? Math.random;
     this.#uuid = opts.uuid ?? (() => crypto.randomUUID());
     this.#onDrop = opts.onDrop;
+    this.#schedule = opts.schedule ?? ((run, ms) => void setTimeout(run, ms));
   }
 
   /** Svelte-store-compatible count of pending writes ("2 changes waiting"). */
@@ -92,13 +97,15 @@ export class Outbox {
   }
 
   async #flush(): Promise<void> {
-    const items = await this.store.all();
+    // Oldest first, and stop at the first item that has to wait, so writes land in order.
+    const items = (await this.store.all()).sort((a, b) => a.createdAt - b.createdAt);
     for (const item of items) {
-      if (item.nextAttemptAt > this.#now()) continue;
+      if (item.nextAttemptAt > this.#now()) break;
       const handler = this.handlers[item.kind];
       if (!handler) continue;
       const res = await handler(item);
-      if (res.ok || res.error.code === 'conflict') {
+      // A conflict without a reason is this same write already stored (a retry).
+      if (res.ok || (res.error.code === 'conflict' && !res.error.reason)) {
         await this.store.delete(item.id);
       } else if (RETRYABLE.has(res.error.code)) {
         await this.store.put({
@@ -107,14 +114,29 @@ export class Outbox {
           nextAttemptAt: this.#now() + backoffDelay(item.attempts, this.#random),
           lastError: res.error.code,
         });
-        // Keep order: if the network is down or the server asleep, later items would fail too.
-        if (res.error.code === 'offline' || res.error.code === 'paused') break;
+        break;
       } else {
         await this.store.delete(item.id);
         this.#onDrop?.(item, res.error);
       }
     }
     await this.#emit();
+    this.#scheduleRetry(await this.store.all());
+  }
+
+  /** Try again when the first waiting item is due, without waiting for the next refresh. */
+  #scheduleRetry(items: OutboxItem[]): void {
+    if (!items.length) return;
+    const at = Math.min(...items.map((i) => i.nextAttemptAt));
+    if (at >= this.#retryAt) return;
+    this.#retryAt = at;
+    this.#schedule(
+      () => {
+        this.#retryAt = Infinity;
+        void this.flush();
+      },
+      Math.max(0, at - this.#now()),
+    );
   }
 
   async #emit(): Promise<void> {

@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { CACHE } from './bundled-packages.mjs';
-import { permissive } from './spdx.mjs';
+import { permissive, WEAK_COPYLEFT } from './spdx.mjs';
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
 const OUT = join(ROOT, 'THIRD_PARTY_NOTICES.md');
@@ -136,6 +136,20 @@ function fonts() {
   ];
 }
 
+// MPL-2.0 (§3.2): tell people where the source of each covered component is. We ship them unmodified.
+function sourceSection(items) {
+  const weak = items.filter((i) => i.license && WEAK_COPYLEFT.has(i.license.trim()));
+  if (!weak.length) return [];
+  return [
+    '## Source code for MPL-2.0 components',
+    '',
+    'These are used unmodified. Their source code is available at:',
+    '',
+    ...weak.map((i) => `- ${i.name} ${i.version}: ${i.source.replace(/^git\+/, '')}`),
+    '',
+  ];
+}
+
 function render(items) {
   const label = (i) => (i.version ? `${i.name} ${i.version}` : i.name);
   const groups = new Map();
@@ -172,6 +186,7 @@ function render(items) {
     ...section('Fonts', 'font'),
     ...section('JavaScript packages (desktop and phone apps)', 'npm'),
     ...section('Rust crates (Windows app)', 'crate'),
+    ...sourceSection(items),
     '## License texts',
     '',
     ...texts,

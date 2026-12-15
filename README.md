@@ -2,7 +2,7 @@
 
 Private two-person Windows tray app + phone PWA. Full spec: [Tidepool-handoff.md](Tidepool-handoff.md).
 
-**Status:** phase 0 (scaffold). Both apps boot with placeholder screens.
+**Status:** feature-complete, version 0.1.0. To put it on your devices, follow [docs/GOING_LIVE.md](docs/GOING_LIVE.md).
 
 ## Layout
 
@@ -13,7 +13,7 @@ Private two-person Windows tray app + phone PWA. Full spec: [Tidepool-handoff.md
 | `packages/core`   | Framework-free TS (i18n, errors; later datasource/sync/…) |
 | `packages/ui`     | Theme tokens, Svelte components, sprites                  |
 | `packages/config` | Shared tsconfig                                           |
-| `supabase/`       | Migrations, seeds, functions, pgTAP (phase 1)             |
+| `supabase/`       | Migrations, seeds, functions, pgTAP                       |
 | `docs/`           | Decisions, architecture, privacy, threat model, QA        |
 
 ## Prerequisites (Windows, one time)
@@ -80,50 +80,9 @@ After changing a migration, regenerate types:
 pnpm exec supabase gen types typescript --local > packages/core/types/db.ts
 ```
 
-## Later setup (handoff §19)
+## Going live
 
-Done by a human as phases land. Each step gets full instructions here when its phase is built.
-
-1. Hosted Supabase project:
-   1. Create a free project at https://supabase.com/dashboard (pick the region closest to you both). Save the database password in a password manager.
-   2. Link and push the schema (avatars and prompts are included; local test users are not):
-      ```powershell
-      pnpm exec supabase login
-      pnpm exec supabase link --project-ref YOUR_PROJECT_REF
-      pnpm exec supabase db push
-      ```
-   3. Dashboard → Authentication → Sign In / Providers → Email: keep "Confirm email" on; set minimum password length to 10.
-   4. Dashboard → Project Settings → Data API: exposed schemas should be only `public` and `graphql_public` (never `private`).
-2. Phone notifications:
-   1. Make the keys (prints three lines; keep them in a password manager, not in a file):
-      ```powershell
-      node scripts/vapid-keys.mjs
-      ```
-   2. Give the server its secrets and deploy the functions (use your own email for the subject):
-      ```powershell
-      pnpm exec supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... NOTIFY_SECRET=... VAPID_SUBJECT=mailto:you@example.com
-      pnpm exec supabase functions deploy notify
-      pnpm exec supabase functions deploy delete-account
-      ```
-   3. Tell the database where to send events. Dashboard → SQL Editor, with your project ref and the same `NOTIFY_SECRET`:
-      ```sql
-      insert into private.settings values
-        ('notify_url', 'https://YOUR_PROJECT_REF.supabase.co/functions/v1/notify'),
-        ('notify_secret', 'THE_NOTIFY_SECRET');
-      ```
-   4. Put `VITE_VAPID_PUBLIC_KEY=...` (the public key only) in the phone app's build environment.
-   5. The daily reminder runs every 5 minutes through `pg_cron` (scheduled by the migration). Check Dashboard → Integrations → Cron shows `tidepool-nudges`.
-3. Deploy PWA to Cloudflare Pages; add URL to Supabase Auth redirect URLs (phase 6)
-4. Weekly backups (free projects have none of their own). Repository → Settings → Secrets and variables → Actions → New repository secret, four times:
-   - `SUPABASE_DB_URL`: Dashboard → Connect → **Session pooler** connection string, with your database password filled in.
-   - `SUPABASE_URL`: `https://YOUR_PROJECT_REF.supabase.co`
-   - `SUPABASE_SERVICE_ROLE_KEY`: Dashboard → Project Settings → API keys → `service_role` (secret).
-   - `BACKUP_PASSPHRASE`: a long random passphrase. Keep a copy in your password manager: without it a backup can't be opened, and anyone with it can read one.
-
-   Then Actions → Backup → Run workflow once to check it. It runs every Monday and keeps each backup for 90 days (Actions → Backup → a run → Artifacts). See [Restore from a backup](#restore-from-a-backup).
-
-5. Installer: see [Releases](#releases). Install it on both PCs, sign in, and pair.
-6. Phones: open the PWA, Add to Home Screen, open it from the home screen, sign in, then Settings → Notifications → Turn on notifications
+Creating the hosted project, push keys, phone-app hosting, backups, the installer and setting up both PCs and phones: step by step in [docs/GOING_LIVE.md](docs/GOING_LIVE.md).
 
 ## Restore from a backup
 
@@ -173,3 +132,7 @@ Until a code-signing certificate exists, Windows SmartScreen warns on install ("
 ```powershell
 Get-FileHash .\Tidepool_0.1.0_x64-setup.exe -Algorithm SHA256
 ```
+
+## License
+
+All rights reserved (see `LICENSE`). The code is public to read, not to reuse. Third-party parts keep their own licenses, listed in `THIRD_PARTY_NOTICES.md`.

@@ -26,12 +26,12 @@ export interface Glass {
 
 export const GLASS: Record<Phase, Glass> = {
   dawn: {
-    glass: 'rgba(255,241,246,.6)',
-    panel: 'rgba(255,244,248,.9)',
+    glass: 'rgba(255,241,246,.78)',
+    panel: 'rgba(255,244,248,.96)',
     o: '#5e4568',
     hi: 'rgba(255,255,255,.9)',
     sh: 'rgba(120,80,120,.35)',
-    fld: 'rgba(255,255,255,.75)',
+    fld: 'rgba(255,255,255,.95)',
     ink: '#2b2034',
     soft: '#64536b',
     rule: 'rgba(80,50,90,.25)',
@@ -39,12 +39,12 @@ export const GLASS: Record<Phase, Glass> = {
     light: true,
   },
   day: {
-    glass: 'rgba(236,252,255,.6)',
-    panel: 'rgba(240,252,255,.9)',
+    glass: 'rgba(236,252,255,.78)',
+    panel: 'rgba(240,252,255,.96)',
     o: '#2e6273',
     hi: 'rgba(255,255,255,.95)',
     sh: 'rgba(30,100,120,.3)',
-    fld: 'rgba(255,255,255,.8)',
+    fld: 'rgba(255,255,255,.95)',
     ink: '#0f2e38',
     soft: '#3f5f68',
     rule: 'rgba(20,80,100,.25)',

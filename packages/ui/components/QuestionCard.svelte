@@ -16,6 +16,7 @@
     saveDraft,
     onSubmit,
     compact = false,
+    titled = true,
   }: {
     question: QuestionView;
     partner: Profile | null;
@@ -25,6 +26,8 @@
     onSubmit: (body: string) => Promise<string | null>;
     /** The popup: a shorter text box. */
     compact?: boolean;
+    /** Show the "Today's question" label; off where the page title already says it. */
+    titled?: boolean;
   } = $props();
 
   const MAX = 1000;
@@ -97,7 +100,7 @@
 
 <section class="stack q" class:compact aria-labelledby="q-{question.day}">
   <header class="head">
-    <h3 class="group" id="q-{question.day}">
+    <h3 class="group" class:sr-only={!titled} id="q-{question.day}">
       <Icon name="question" scale={1} />{t('question.title')}
     </h3>
     <span class="muted small">{t('question.next', { left })}</span>
@@ -174,6 +177,9 @@
     text-transform: uppercase;
     letter-spacing: var(--P);
   }
+  .head > span {
+    margin-left: auto;
+  }
   .prompt {
     margin: 0;
     font-family: var(--font-heading);
@@ -183,9 +189,17 @@
     margin: 0;
     color: var(--partner);
   }
+  /* Grows with the answer, from 4 lines (2 in the popup) up to 12, then scrolls. */
   textarea {
     width: 100%;
     resize: vertical;
+    field-sizing: content;
+    min-height: calc(4 * var(--lh-body) + 6 * var(--P));
+    max-height: calc(12 * var(--lh-body) + 6 * var(--P));
+  }
+  .compact textarea {
+    min-height: calc(2 * var(--lh-body) + 6 * var(--P));
+    max-height: calc(6 * var(--lh-body) + 6 * var(--P));
   }
   .row {
     display: flex;

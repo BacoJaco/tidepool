@@ -267,6 +267,8 @@ export interface DataSource {
   /** 'local' signs out this device; 'global' revokes every session of this user. */
   signOut(scope: 'local' | 'global'): Promise<Result<void>>;
   requestPasswordReset(email: string): Promise<Result<void>>;
+  /** Sign in from a password-reset email link (`?token_hash=…&type=recovery`). */
+  verifyRecoveryLink(tokenHash: string): Promise<Result<void>>;
   updatePassword(password: string): Promise<Result<void>>;
 
   // Catalog
@@ -289,7 +291,17 @@ export interface DataSource {
   /** Today's question for your space (picks one if nobody has asked yet today). */
   getToday(): Promise<Result<Today>>;
   /** `clientId` makes a retried send land once; answering twice counts as success. */
-  submitAnswer(spaceId: string, body: string, clientId: string): Promise<Result<Answer>>;
+  /**
+   * Answer today's question. `day` is the day the question was shown (answers queued offline
+   * pass it): if that day has ended, the answer is refused with `stale_day` instead of landing on
+   * a newer question.
+   */
+  submitAnswer(
+    spaceId: string,
+    body: string,
+    clientId: string,
+    day?: string,
+  ): Promise<Result<Answer>>;
   /** Past and present days, newest first, with the answers you may see. */
   listHistory(): Promise<Result<HistoryDay[]>>;
   /** Where the shared day rolls over, for both of you. */

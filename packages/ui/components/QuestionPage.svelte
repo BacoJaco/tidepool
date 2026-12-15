@@ -58,6 +58,7 @@
         loadDraft={(day) => sync.getDraft(day)}
         saveDraft={(day, body) => void sync.saveDraft(day, body)}
         onSubmit={submit}
+        titled={false}
       />
     </Card>
   {/if}

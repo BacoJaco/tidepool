@@ -292,9 +292,13 @@
     color: var(--on-accent);
     line-height: var(--hit);
   }
+  /* Form actions: full width like Profile's Save; a Cancel beside it gets the same size. */
   .row {
     display: flex;
     gap: var(--space-1);
+  }
+  .row button {
+    flex: 1;
   }
   p {
     margin: 0;

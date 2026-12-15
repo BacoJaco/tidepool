@@ -201,6 +201,10 @@ export class FakeDataSource implements DataSource {
     return ok(undefined);
   }
 
+  async verifyRecoveryLink() {
+    return ok(undefined);
+  }
+
   async updatePassword() {
     return ok(undefined);
   }
@@ -548,7 +552,12 @@ export class FakeDataSource implements DataSource {
     });
   }
 
-  async submitAnswer(spaceId: string, body: string, clientId: string): Promise<Result<Answer>> {
+  async submitAnswer(
+    spaceId: string,
+    body: string,
+    clientId: string,
+    day?: string,
+  ): Promise<Result<Answer>> {
     if (!this.#session) return err('auth');
     const space = this.#space();
     if (!space || space.id !== spaceId || space.status !== 'active')
@@ -556,22 +565,27 @@ export class FakeDataSource implements DataSource {
     const text = body.trim();
     if (text.length < 1 || text.length > 1000) return err('validation');
     const me = this.#session.userId;
-    const day = this.#todayFor(space);
-    const existing = this.server.answers.find(
-      (a) =>
-        a.spaceId === spaceId && (a.clientId === clientId || (a.day === day && a.createdBy === me)),
-    );
-    if (existing) {
-      const { id, createdBy, body: b, createdAt } = existing;
+    const today = this.#todayFor(space);
+    const retry = this.server.answers.find((a) => a.spaceId === spaceId && a.clientId === clientId);
+    if (retry) {
+      const { id, createdBy, body: b, createdAt } = retry;
       return ok({ id, createdBy, body: b, createdAt });
     }
+    if (day && day !== today) return err('validation', 'stale_day');
+    if (
+      this.server.answers.some(
+        (a) => a.spaceId === spaceId && a.day === today && a.createdBy === me,
+      )
+    )
+      return err('conflict', 'already_answered');
+    const day_ = today;
     const answer = {
       id: this.server.id(),
       createdBy: me,
       body: text,
       createdAt: new Date().toISOString(),
     };
-    this.server.answers.push({ ...answer, spaceId, day, clientId });
+    this.server.answers.push({ ...answer, spaceId, day: day_, clientId });
     this.server.changed(spaceId, 'prompt_answers');
     return ok(answer);
   }

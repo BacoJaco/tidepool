@@ -88,10 +88,12 @@
   {#if next}
     {#if onNext}
       <button type="button" class="link end next" onclick={onNext} title={nextText}>
-        <Icon name="calendar" scale={1} />{nextText}
+        <Icon name="calendar" scale={1} /><span class="clip">{nextText}</span>
       </button>
     {:else}
-      <span class="end next" title={nextText}><Icon name="calendar" scale={1} />{nextText}</span>
+      <span class="end next" title={nextText}>
+        <Icon name="calendar" scale={1} /><span class="clip">{nextText}</span>
+      </span>
     {/if}
   {:else if note}
     <span class="end muted">{note}</span>
@@ -108,6 +110,7 @@
   }
   .who {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: calc(3 * var(--P));
   }
@@ -131,8 +134,16 @@
   i.them {
     background: var(--partner);
   }
+  /* The countdown or note takes what's left and ellipsizes on narrow screens. */
   .end {
-    margin-left: auto;
+    flex: 1 1 0;
+    min-width: calc(40 * var(--P));
+    justify-content: flex-end;
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .clip {
     overflow: hidden;
     text-overflow: ellipsis;
   }
