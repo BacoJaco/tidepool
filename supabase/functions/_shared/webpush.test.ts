@@ -63,10 +63,11 @@ async function decrypt(body: Uint8Array<ArrayBuffer>, uaKeys: CryptoKeyPair, aut
   return new TextDecoder().decode(plain.slice(0, -1));
 }
 
-// RFC 8291 Appendix A.
+// RFC 8291 Appendix A (published example values, not real keys). `clientRandom` is the
+// subscription's 16-byte auth value.
 const RFC = {
   plaintext: 'When I grow up, I want to be a watermelon',
-  auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+  clientRandom: 'BTBZMqHH6r4Tts7J_aSIgg',
   uaPublic:
     'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
   uaPrivate: 'q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94',
@@ -80,7 +81,7 @@ const RFC = {
 describe('web push encryption', () => {
   it('matches the RFC 8291 example message', async () => {
     const body = await encryptPayload(
-      { p256dh: RFC.uaPublic, auth: RFC.auth },
+      { p256dh: RFC.uaPublic, auth: RFC.clientRandom },
       new TextEncoder().encode(RFC.plaintext),
       { salt: b64urlDecode(RFC.salt), keys: await pair(RFC.asPrivate, RFC.asPublic, 'ECDH') },
     );
@@ -89,7 +90,7 @@ describe('web push encryption', () => {
 
   it('decrypts the RFC example with the browser key', async () => {
     const ua = await pair(RFC.uaPrivate, RFC.uaPublic, 'ECDH');
-    expect(await decrypt(b64urlDecode(RFC.body), ua, RFC.auth)).toBe(RFC.plaintext);
+    expect(await decrypt(b64urlDecode(RFC.body), ua, RFC.clientRandom)).toBe(RFC.plaintext);
   });
 
   it('round-trips a fresh message for a new subscription', async () => {
@@ -105,7 +106,7 @@ describe('web push encryption', () => {
 
   it('refuses malformed subscription keys', async () => {
     await expect(
-      encryptPayload({ p256dh: 'AAAA', auth: RFC.auth }, new Uint8Array(1)),
+      encryptPayload({ p256dh: 'AAAA', auth: RFC.clientRandom }, new Uint8Array(1)),
     ).rejects.toThrow();
   });
 });
@@ -130,7 +131,11 @@ describe('VAPID', () => {
     });
 
     const req = await buildPushRequest(
-      { endpoint: 'https://push.example.test/send/abc', p256dh: RFC.uaPublic, auth: RFC.auth },
+      {
+        endpoint: 'https://push.example.test/send/abc',
+        p256dh: RFC.uaPublic,
+        auth: RFC.clientRandom,
+      },
       '{"title":"x"}',
       keys,
       { topic: 'heart', urgency: 'high' },

@@ -297,7 +297,7 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
       endpoint: `https://push.example.test/${crypto.randomUUID()}`,
       p256dh:
         'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
-      auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+      auth: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))),
       userAgent: 'test',
     };
     expect((await fish.ds.savePushSubscription(sub)).ok).toBe(true);

@@ -59,7 +59,8 @@ begin
     new.space_id,
     new.created_by,
     null,
-    case when tg_argv[0] = 'answer' then new.day else null end
+    -- Through JSON: not every table has a day column.
+    (to_jsonb(new) ->> 'day')::date
   );
   return null;
 end;
@@ -141,3 +142,7 @@ exception when others then
   raise notice 'pg_cron not available; daily nudges are not scheduled: %', sqlerrm;
 end;
 $$;
+
+-- Trigger and internal functions: nobody signed in (or anonymous) calls these directly.
+revoke execute on function private.notify_on_insert() from public, anon, authenticated;
+revoke execute on function private.notify_bucket_done() from public, anon, authenticated;
