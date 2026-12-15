@@ -92,7 +92,7 @@ interface Particle {
 export class PoolEngine {
   readonly #cv: HTMLCanvasElement;
   readonly #g: CanvasRenderingContext2D;
-  readonly #still: boolean;
+  #still: boolean;
   readonly #onLabels: (labels: LabelPos[]) => void;
   #W = 0;
   #H = 0;
@@ -160,6 +160,13 @@ export class PoolEngine {
     };
     this.#last = performance.now();
     this.#raf = requestAnimationFrame(tick);
+  }
+
+  /** Follow the system's reduced-motion setting when it changes; redraws a still frame. */
+  setReducedMotion(still: boolean): void {
+    if (still === this.#still) return;
+    this.#still = still;
+    this.#draw(0);
   }
 
   stop(): void {

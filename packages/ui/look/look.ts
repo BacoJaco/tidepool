@@ -104,9 +104,19 @@ export function frameURL(c: { o: string; h: string; f: string; s: string }): str
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
-/** CSS custom properties for a time of day, your character and your partner's. */
-export function lookVars(phase: Phase, me: Kind, partner: Kind): Record<string, string> {
-  const g = GLASS[phase];
+/**
+ * CSS custom properties for a time of day, your character and your partner's. `scene` is the time
+ * of day the beach behind the panels shows; when you keep the panels light at night (or dark by
+ * day) the thin glass would let the scene wash out the text, so panels use the stronger fill.
+ */
+export function lookVars(
+  phase: Phase,
+  me: Kind,
+  partner: Kind,
+  scene: Phase = phase,
+): Record<string, string> {
+  const base = GLASS[phase];
+  const g = base.light === GLASS[scene].light ? base : { ...base, glass: base.panel };
   const a = KIND_ACCENT[me];
   const b = KIND_ACCENT[partner];
   return {

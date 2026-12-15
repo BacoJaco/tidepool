@@ -33,10 +33,12 @@
     const mine = kind(me, 'turtle');
     // Panels follow the time of day unless you chose to keep them light or dark.
     const ui = me?.theme?.ui ?? 'auto';
+    const scene = phaseAt(now, tz);
     const vars = lookVars(
-      ui === 'light' ? 'day' : ui === 'dark' ? 'night' : phaseAt(now, tz),
+      ui === 'light' ? 'day' : ui === 'dark' ? 'night' : scene,
       mine,
       kind(partner, mine === 'fish' ? 'turtle' : 'fish'),
+      scene,
     );
     applyLook(document.documentElement, vars);
     document
