@@ -184,3 +184,8 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** downloaded snapshot and scrapbook photos are kept in the browser's Cache Storage, keyed by bucket and path. Signed URLs are only used to fetch a photo the first time.
 - **Consequences:** fewer downloads and instant reopening. The cache is per device and is cleared on sign-out or when another account signs in, so one person's photos don't remain for the next.
+
+## ADR-036: Bucket-list order uses fractional sort values
+
+- **Decision:** each item stores a floating-point `sort`. Moving an item sets it to the midpoint of its new neighbours; the list is renumbered only when two values get too close to split.
+- **Consequences:** a move is one row update, so two people reordering different items rarely conflict. If both move items at the same moment, the last write wins and both screens settle on the server's order after the next refresh.

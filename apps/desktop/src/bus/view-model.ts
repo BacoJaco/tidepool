@@ -10,6 +10,8 @@ export interface PopupExtras {
   readonly now: Date;
   /** Signed thumbnail links the host fetched for today's snapshots. */
   readonly snapThumbs?: { readonly mine: string | null; readonly theirs: string | null };
+  /** The bucket-list item the host picked for the idea card. */
+  readonly ideaId?: string | null;
 }
 
 const NO_EXTRAS: PopupExtras = { weather: { me: null, partner: null }, now: new Date(0) };
@@ -51,5 +53,11 @@ export function popupViewModel(s: SyncState, extras: PopupExtras = NO_EXTRAS): P
             theirsThumb: s.today.partnerSnapshot ? (extras.snapThumbs?.theirs ?? null) : null,
           }
         : null,
+    idea: ready ? ideaOf(s, extras.ideaId ?? null) : null,
   };
+}
+
+function ideaOf(s: SyncState, id: string | null): PopupViewModel['idea'] {
+  const item = s.bucket.find((b) => b.id === id && !b.done);
+  return item ? { title: item.title } : null;
 }

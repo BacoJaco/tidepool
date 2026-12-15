@@ -57,6 +57,10 @@
     } else unreachable = true;
   }
 
+  async function shuffle() {
+    await bus?.request({ t: 'bucket:shuffle' });
+  }
+
   const hide = () => void getCurrentWindow().hide();
   const openMain = (route?: string) => void invoke('open_main', { route: route ?? null });
   const quit = () => void invoke('app_quit');
@@ -138,6 +142,21 @@
           </span>
         {/each}
       </button>
+    {/if}
+    {#if partner}
+      <div class="idea small">
+        <Icon name="pail" scale={1} />
+        {#if vm.idea}
+          <button type="button" class="link" onclick={() => openMain('bucket')}>
+            {t('popup.idea')}: {vm.idea.title}
+          </button>
+          <button type="button" class="link shuffle" onclick={shuffle}>{t('popup.shuffle')}</button>
+        {:else}
+          <button type="button" class="link" onclick={() => openMain('bucket')}>
+            {t('popup.noIdeas')}
+          </button>
+        {/if}
+      </div>
     {/if}
     {#if partner && vm.question}
       <div class="question">
@@ -226,6 +245,22 @@
     width: calc(18 * var(--P));
     height: calc(24 * var(--P));
     object-fit: cover;
+  }
+  .idea {
+    display: flex;
+    align-items: center;
+    gap: calc(4 * var(--P));
+    color: var(--accent-strong);
+  }
+  .idea .link {
+    min-height: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .idea .shuffle {
+    flex: none;
+    margin-left: auto;
   }
   .question {
     flex: none;

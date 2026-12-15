@@ -28,7 +28,8 @@ import type {
   Today,
 } from './types.ts';
 import type { Prompt } from './types.ts';
-import { MAX_ENTRY_PHOTOS, MAX_TAGS } from './types.ts';
+import { BUCKET_CATEGORIES, MAX_BUCKET_TITLE, MAX_ENTRY_PHOTOS, MAX_TAGS } from './types.ts';
+import type { BucketInput, BucketItem, BucketPatch } from './types.ts';
 
 interface FakeUser {
   id: string;
@@ -72,6 +73,7 @@ export class FakeServer {
   entries: (Omit<ScrapbookEntry, 'photos'> & { spaceId: string; clientId: string | null })[] = [];
   photos: (ScrapbookPhoto & { spaceId: string })[] = [];
   scrapbookFiles = new Map<string, Blob>();
+  bucket: (BucketItem & { spaceId: string })[] = [];
   /** Sent-heart times per user, for the 30-per-10-minutes limit. */
   pingTimes = new Map<string, number[]>();
   #subs = new Set<{ spaceId: string; onChange: (t: string) => void }>();
@@ -286,6 +288,30 @@ export class FakeDataSource implements DataSource {
         startsAt: new Date(Date.now() + 12 * 86_400_000 + 4 * 3_600_000).toISOString(),
         kind: 'visit',
       });
+      const ideas: [string, BucketItem['category']][] = [
+        ['Watch a movie in sync', 'video-date'],
+        ['Cook the same recipe on call', 'video-date'],
+        ['Find the best taco place', 'next-visit'],
+        ['Build a lighthouse together', 'minecraft'],
+        ['See the northern lights', 'someday'],
+      ];
+      ideas.forEach(([title, category], i) =>
+        this.server.bucket.push({
+          id: this.server.id(),
+          spaceId: space.id,
+          createdBy: partner.id,
+          title,
+          note: '',
+          category,
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          scrapbookEntryId: null,
+          sort: i,
+          createdAt: new Date().toISOString(),
+          clientId: null,
+        }),
+      );
       this.server.changed(space.id, 'space_members');
       this.#scheduleDemoHearts(space, partner.id);
       this.#scheduleDemoAnswer(space, partner.id);
@@ -752,6 +778,10 @@ export class FakeDataSource implements DataSource {
     this.server.entries = this.server.entries.filter(
       (e) => !(e.id === entry.id && e.spaceId === space.id),
     );
+    // Like the foreign key: a bucket item linked to it just loses the link.
+    this.server.bucket = this.server.bucket.map((b) =>
+      b.scrapbookEntryId === entry.id ? { ...b, scrapbookEntryId: null } : b,
+    );
     this.server.changed(space.id, 'scrapbook_entries');
     return ok(undefined);
   }
@@ -893,6 +923,115 @@ export class FakeDataSource implements DataSource {
     this.server.events = this.server.events.filter((e) => !(e.id === id && e.spaceId === space.id));
     this.server.changed(space.id, 'events');
     return ok(undefined);
+  }
+
+  async listBucket(): Promise<Result<BucketItem[]>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space) return ok([]);
+    return ok(
+      this.server.bucket
+        .filter((b) => b.spaceId === space.id)
+        .map(({ spaceId, ...b }) => (void spaceId, b))
+        .sort(
+          (a, b) =>
+            a.category.localeCompare(b.category) ||
+            a.sort - b.sort ||
+            a.createdAt.localeCompare(b.createdAt),
+        ),
+    );
+  }
+
+  #bucketValid(p: BucketPatch): boolean {
+    if (p.title !== undefined) {
+      const t = p.title.trim();
+      if (t.length < 1 || t.length > MAX_BUCKET_TITLE) return false;
+    }
+    if (p.note !== undefined && p.note.length > 2000) return false;
+    if (p.category !== undefined && !BUCKET_CATEGORIES.includes(p.category)) return false;
+    if (p.sort !== undefined && !Number.isFinite(p.sort)) return false;
+    return true;
+  }
+
+  async addBucketItem(
+    spaceId: string,
+    input: BucketInput & { sort: number },
+    clientId: string,
+  ): Promise<Result<BucketItem>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.id !== spaceId || space.status !== 'active')
+      return err('forbidden', 'no_space');
+    if (!this.#bucketValid(input)) return err('validation');
+    const dup = this.server.bucket.find((b) => b.spaceId === spaceId && b.clientId === clientId);
+    if (dup) return ok(this.#bucketOut(dup));
+    const item = {
+      id: this.server.id(),
+      spaceId,
+      createdBy: this.#session.userId,
+      title: input.title.trim(),
+      note: input.note.trim(),
+      category: input.category,
+      done: false,
+      doneAt: null,
+      doneBy: null,
+      scrapbookEntryId: null,
+      sort: input.sort,
+      createdAt: new Date().toISOString(),
+      clientId,
+    };
+    this.server.bucket.push(item);
+    this.server.changed(spaceId, 'bucket_items');
+    return ok(this.#bucketOut(item));
+  }
+
+  async updateBucketItem(id: string, patch: BucketPatch): Promise<Result<BucketItem>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    const i = this.server.bucket.findIndex((b) => b.id === id && b.spaceId === space.id);
+    const old = this.server.bucket[i];
+    if (!old) return err('forbidden');
+    if (!this.#bucketValid(patch)) return err('validation');
+    if (
+      patch.scrapbookEntryId &&
+      !this.server.entries.some((e) => e.id === patch.scrapbookEntryId && e.spaceId === space.id)
+    )
+      return err('validation');
+    const next = {
+      ...old,
+      ...(patch.title !== undefined && { title: patch.title.trim() }),
+      ...(patch.note !== undefined && { note: patch.note.trim() }),
+      ...(patch.category !== undefined && { category: patch.category }),
+      ...(patch.sort !== undefined && { sort: patch.sort }),
+      ...(patch.scrapbookEntryId !== undefined && { scrapbookEntryId: patch.scrapbookEntryId }),
+    };
+    // Same rules as the server trigger: it stamps who checked it off and when.
+    if (patch.done === true && !old.done) {
+      next.done = true;
+      next.doneAt = new Date().toISOString();
+      next.doneBy = this.#session.userId;
+    } else if (patch.done === false) {
+      next.done = false;
+      next.doneAt = null;
+      next.doneBy = null;
+    }
+    this.server.bucket[i] = next;
+    this.server.changed(space.id, 'bucket_items');
+    return ok(this.#bucketOut(next));
+  }
+
+  async deleteBucketItem(id: string): Promise<Result<void>> {
+    const space = this.#space();
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    this.server.bucket = this.server.bucket.filter((b) => !(b.id === id && b.spaceId === space.id));
+    this.server.changed(space.id, 'bucket_items');
+    return ok(undefined);
+  }
+
+  #bucketOut({ spaceId, ...b }: BucketItem & { spaceId: string }): BucketItem {
+    void spaceId;
+    return b;
   }
 
   subscribe(spaceId: string, onChange: (t: string) => void, onStatus: (s: RealtimeStatus) => void) {

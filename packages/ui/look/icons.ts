@@ -224,6 +224,17 @@ const ICONS = {
     'x...xxx...x',
     'xxxxx.xxxxx',
   ],
+  pail: [
+    '...xxxxx...',
+    '..x.....x..',
+    '.xxxxxxxxx.',
+    '.x.......x.',
+    '.x.x.....x.',
+    '..x.....x..',
+    '..x.x...x..',
+    '..x.....x..',
+    '...xxxxx...',
+  ],
 } as const;
 
 export type IconName = keyof typeof ICONS;

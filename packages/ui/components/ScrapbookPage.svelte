@@ -3,6 +3,7 @@
   // `path` is the part of the route after /scrapbook: '' (timeline), 'new', '<id>' or '<id>/edit'.
   // Dropping photos anywhere on the timeline starts a new memory with them.
   import {
+    memoryTags,
     t,
     type MessageKey,
     type ScrapbookEntry,
@@ -31,6 +32,16 @@
     parts[0] === 'new' ? 'new' : parts[0] ? (parts[1] === 'edit' ? 'edit' : 'view') : 'list',
   );
   const entry = $derived(parts[0] ? (app.scrapbook.find((e) => e.id === parts[0]) ?? null) : null);
+  // 'new/bucket/<id>': a memory for a checked-off bucket-list item, linked to it once saved.
+  const fromBucket = $derived(
+    mode === 'new' && parts[1] === 'bucket'
+      ? (app.bucket.find((b) => b.id === parts[2]) ?? null)
+      : null,
+  );
+  async function created(id: string) {
+    if (fromBucket) await sync.linkBucketMemory(fromBucket.id, id);
+    go(id);
+  }
 
   // ---- Timeline ----
   let query = $state('');
@@ -146,13 +157,22 @@
 
   {#if mode === 'new'}
     <Card>
-      <EntryForm
-        {sync}
-        {app}
-        initialFiles={dropped}
-        onDone={(id) => go(id)}
-        onCancel={() => go('')}
-      />
+      {#key fromBucket?.id}
+        <EntryForm
+          {sync}
+          {app}
+          initialFiles={dropped}
+          prefill={fromBucket
+            ? {
+                title: fromBucket.title,
+                note: fromBucket.note,
+                tags: memoryTags(fromBucket.category),
+              }
+            : null}
+          onDone={created}
+          onCancel={() => go('')}
+        />
+      {/key}
     </Card>
   {:else if mode === 'edit' && entry}
     <Card>

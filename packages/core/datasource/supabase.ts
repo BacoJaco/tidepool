@@ -31,7 +31,12 @@ import type {
   Space,
   SpaceEvent,
   Today,
+  BucketCategory,
+  BucketInput,
+  BucketItem,
+  BucketPatch,
 } from './types.ts';
+import { BUCKET_CATEGORIES } from './types.ts';
 
 export interface SupabaseDataSourceOptions {
   url: string;
@@ -123,6 +128,25 @@ const toEntry = (r: EntryRow & { scrapbook_photos?: PhotoRow[] | null }): Scrapb
   photos: (r.scrapbook_photos ?? [])
     .map(toPhoto)
     .sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id)),
+});
+
+type BucketRow = Database['public']['Tables']['bucket_items']['Row'];
+
+const toBucket = (r: BucketRow): BucketItem => ({
+  id: r.id,
+  createdBy: r.created_by,
+  title: r.title,
+  note: r.note ?? '',
+  category: (BUCKET_CATEGORIES as readonly string[]).includes(r.category)
+    ? (r.category as BucketCategory)
+    : 'someday',
+  done: r.done,
+  doneAt: r.done_at,
+  doneBy: r.done_by,
+  scrapbookEntryId: r.scrapbook_entry_id,
+  sort: r.sort,
+  createdAt: r.created_at,
+  clientId: r.client_id,
 });
 
 const toPing = (r: PingRow): Ping => ({
@@ -766,6 +790,78 @@ export class SupabaseDataSource implements DataSource {
   deleteEvent(id: string): Promise<Result<void>> {
     return attempt(async () => {
       unwrapMaybe(await this.client.from('events').delete().eq('id', id));
+    });
+  }
+
+  listBucket(): Promise<Result<BucketItem[]>> {
+    return attempt(async () => {
+      const rows = unwrap(
+        await this.client
+          .from('bucket_items')
+          .select('*')
+          .order('category')
+          .order('sort')
+          .order('created_at')
+          .limit(2000),
+      );
+      return rows.map(toBucket);
+    });
+  }
+
+  async addBucketItem(
+    spaceId: string,
+    input: BucketInput & { sort: number },
+    clientId: string,
+  ): Promise<Result<BucketItem>> {
+    const res = await attempt(async () =>
+      toBucket(
+        unwrap(
+          await this.client
+            .from('bucket_items')
+            .insert({
+              space_id: spaceId,
+              client_id: clientId,
+              title: input.title.trim(),
+              note: input.note.trim() || null,
+              category: input.category,
+              sort: input.sort,
+            })
+            .select('*')
+            .single(),
+        ),
+      ),
+    );
+    if (res.ok || res.error.code !== 'conflict') return res;
+    // A retry after a lost reply: hand back the item that already landed.
+    return attempt(async () =>
+      toBucket(
+        unwrap(
+          await this.client.from('bucket_items').select('*').eq('client_id', clientId).single(),
+        ),
+      ),
+    );
+  }
+
+  updateBucketItem(id: string, patch: BucketPatch): Promise<Result<BucketItem>> {
+    const values: Database['public']['Tables']['bucket_items']['Update'] = {};
+    if (patch.title !== undefined) values.title = patch.title.trim();
+    if (patch.note !== undefined) values.note = patch.note.trim() || null;
+    if (patch.category !== undefined) values.category = patch.category;
+    if (patch.sort !== undefined) values.sort = patch.sort;
+    if (patch.done !== undefined) values.done = patch.done;
+    if (patch.scrapbookEntryId !== undefined) values.scrapbook_entry_id = patch.scrapbookEntryId;
+    return attempt(async () =>
+      toBucket(
+        unwrap(
+          await this.client.from('bucket_items').update(values).eq('id', id).select('*').single(),
+        ),
+      ),
+    );
+  }
+
+  deleteBucketItem(id: string): Promise<Result<void>> {
+    return attempt(async () => {
+      unwrapMaybe(await this.client.from('bucket_items').delete().eq('id', id));
     });
   }
 

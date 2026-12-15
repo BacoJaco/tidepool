@@ -6,7 +6,7 @@ import type { DataSource } from './datasource/types.ts';
 import { secureStorageAdapter } from './auth/secure-storage.ts';
 import { Outbox } from './outbox/outbox.ts';
 import type { SecureStore } from './platform/index.ts';
-import { answerOutboxHandler, SyncService } from './sync/sync-service.ts';
+import { answerOutboxHandler, bucketOutboxHandler, SyncService } from './sync/sync-service.ts';
 import { WeatherService } from './weather/forecast.ts';
 
 export interface BackendConfig {
@@ -52,7 +52,10 @@ export function createBackend(cfg: BackendConfig): {
   }
   const db = new TidepoolDB();
   // Writes that can wait for the network. Hearts deliberately aren't here (ADR-031).
-  const outbox = new Outbox(new DexieOutboxStore(db), { answer: answerOutboxHandler(ds) });
+  const outbox = new Outbox(new DexieOutboxStore(db), {
+    answer: answerOutboxHandler(ds),
+    bucket: bucketOutboxHandler(ds),
+  });
   const sync = new SyncService(ds, new DexieSyncCache(db), { outbox });
   const weather = new WeatherService({
     store: {

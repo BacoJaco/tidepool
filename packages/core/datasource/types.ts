@@ -203,6 +203,52 @@ export interface EventInput {
   readonly kind: EventKind;
 }
 
+export type BucketCategory = 'video-date' | 'next-visit' | 'minecraft' | 'someday';
+export const BUCKET_CATEGORIES: readonly BucketCategory[] = [
+  'video-date',
+  'next-visit',
+  'minecraft',
+  'someday',
+];
+
+/** Something to do together. Either of you may edit, reorder, check off or delete it. */
+export interface BucketItem {
+  readonly id: string;
+  readonly createdBy: string;
+  readonly title: string;
+  readonly note: string;
+  readonly category: BucketCategory;
+  readonly done: boolean;
+  readonly doneAt: string | null;
+  readonly doneBy: string | null;
+  /** The scrapbook memory made when it was checked off. */
+  readonly scrapbookEntryId: string | null;
+  /** Order within its category, smallest first. Fractional so a move touches one row. */
+  readonly sort: number;
+  readonly createdAt: string;
+  /** The id the creating device chose, so an item added offline can be matched up. */
+  readonly clientId: string | null;
+}
+
+export interface BucketInput {
+  readonly title: string;
+  readonly note: string;
+  readonly category: BucketCategory;
+}
+
+export type BucketPatch = Partial<
+  BucketInput & { sort: number; done: boolean; scrapbookEntryId: string | null }
+>;
+
+export const MAX_BUCKET_TITLE = 120;
+
+/** A bucket-list item added offline. `id` is its outbox id, which becomes its client id. */
+export interface PendingBucketItem {
+  readonly id: string;
+  readonly title: string;
+  readonly category: BucketCategory;
+}
+
 export interface DataSource {
   // Auth
   getSession(): Promise<Session | null>;
@@ -288,6 +334,18 @@ export interface DataSource {
   /** Creates an event, or updates it when `id` is given. */
   saveEvent(spaceId: string, input: EventInput, id?: string): Promise<Result<SpaceEvent>>;
   deleteEvent(id: string): Promise<Result<void>>;
+
+  // Bucket list. The server stamps done_at/done_by when an item is checked off.
+  /** Every item, by category then sort. */
+  listBucket(): Promise<Result<BucketItem[]>>;
+  /** `clientId` makes a retried add land once. */
+  addBucketItem(
+    spaceId: string,
+    input: BucketInput & { sort: number },
+    clientId: string,
+  ): Promise<Result<BucketItem>>;
+  updateBucketItem(id: string, patch: BucketPatch): Promise<Result<BucketItem>>;
+  deleteBucketItem(id: string): Promise<Result<void>>;
 
   /**
    * Change signals for a space. Each call of `onChange` means "something in `table` changed;

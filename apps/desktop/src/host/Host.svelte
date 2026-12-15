@@ -5,6 +5,7 @@
   import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
   import SwapsPage from '@tidepool/ui/components/SwapsPage.svelte';
   import ScrapbookPage from '@tidepool/ui/components/ScrapbookPage.svelte';
+  import BucketPage from '@tidepool/ui/components/BucketPage.svelte';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -104,7 +105,9 @@
             ? 'swaps'
             : route === '/scrapbook' || route.startsWith('/scrapbook/')
               ? 'scrapbook'
-              : 'home',
+              : route === '/bucket'
+                ? 'bucket'
+                : 'home',
   );
   const home = $derived(page === 'home');
   const next = $derived(nextEvent($sync.events, now));
@@ -148,7 +151,9 @@
                 ? t('swaps.title')
                 : page === 'scrapbook'
                   ? t('book.title')
-                  : t('nav.settings')}
+                  : page === 'bucket'
+                    ? t('bucket.title')
+                    : t('nav.settings')}
       </h1>
       <div class="top">
         <Strip
@@ -180,6 +185,15 @@
             go={(p) => go(p ? `/scrapbook/${p}` : '/scrapbook')}
           />
         </div>
+      {:else if page === 'bucket'}
+        <div class="sheet scroll">
+          <BucketPage
+            {sync}
+            app={$sync}
+            onMemory={(id) => go(`/scrapbook/new/bucket/${id}`)}
+            onOpenMemory={(id) => go(`/scrapbook/${id}`)}
+          />
+        </div>
       {:else if page === 'swaps'}
         <div class="sheet scroll">
           <SwapsPage {sync} app={$sync} />
@@ -205,6 +219,7 @@
             { key: '/question', icon: 'question', label: t('nav.question') },
             { key: '/swaps', icon: 'snap', label: t('nav.swaps') },
             { key: '/scrapbook', icon: 'book', label: t('nav.scrapbook') },
+            { key: '/bucket', icon: 'pail', label: t('nav.bucket') },
             { key: '/events', icon: 'calendar', label: t('nav.plans') },
             { key: '/settings', icon: 'settings', label: t('nav.settings') },
           ]}

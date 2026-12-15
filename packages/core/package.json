@@ -9,7 +9,8 @@
     "./errors": "./errors/index.ts",
     "./countdown": "./time/countdown.ts",
     "./weather": "./weather/forecast.ts",
-    "./hearts": "./hearts/hearts.ts"
+    "./hearts": "./hearts/hearts.ts",
+    "./bucket": "./bucket/bucket.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

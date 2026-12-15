@@ -2,7 +2,15 @@
 export { t, hasMessage, type MessageKey } from './i18n/index.ts';
 export * from './errors/index.ts';
 export type * from './datasource/types.ts';
-export { cleanTag, MAX_ENTRY_PHOTOS, MAX_TAGS, SUGGESTED_TAGS } from './datasource/types.ts';
+export {
+  BUCKET_CATEGORIES,
+  cleanTag,
+  MAX_BUCKET_TITLE,
+  MAX_ENTRY_PHOTOS,
+  MAX_TAGS,
+  SUGGESTED_TAGS,
+} from './datasource/types.ts';
+export { inCategory, memoryTags, pickIdea, sortAt, sortBetween } from './bucket/bucket.ts';
 export { SupabaseDataSource, AUTH_STORAGE_KEY } from './datasource/supabase.ts';
 export { FakeDataSource, FakeServer } from './datasource/fake.ts';
 export type { SecureStore, Notifier, FileSaver } from './platform/index.ts';
@@ -16,6 +24,7 @@ export {
   type IncomingHearts,
   type PartnerAnswered,
   answerOutboxHandler,
+  bucketOutboxHandler,
 } from './sync/sync-service.ts';
 export {
   DEFAULT_NOTIFY,

@@ -14,6 +14,7 @@ import {
   type SyncService,
   type SyncState,
 } from '@tidepool/core';
+import { pickIdea } from '@tidepool/core/bucket';
 import type { CurrentWeather } from '@tidepool/core/weather';
 import { AVATAR_EMOJI } from '@tidepool/ui/tokens';
 import { serveBus } from '../bus/bus.ts';
@@ -90,7 +91,13 @@ export async function startShell(sync: SyncService): Promise<Shell> {
   };
   let snapThumbs: { mine: string | null; theirs: string | null } = { mine: null, theirs: null };
   let snapKey = '';
-  const vm = () => popupViewModel(state ?? sync.state, { weather, now: new Date(), snapThumbs });
+  // The idea card keeps its pick until it's checked off, deleted or shuffled.
+  let ideaId: string | null = null;
+  const vm = () => {
+    const s = state ?? sync.state;
+    if (!s.bucket.some((b) => b.id === ideaId && !b.done)) ideaId = pickIdea(s.bucket)?.id ?? null;
+    return popupViewModel(s, { weather, now: new Date(), snapThumbs, ideaId });
+  };
 
   /** Fetch thumbnail links for today's snapshots when they change, then update the popup. */
   const refreshSnapThumbs = (s: SyncState) => {
@@ -132,11 +139,14 @@ export async function startShell(sync: SyncService): Promise<Shell> {
             : 'failed';
         return { ok: false, error: code };
       }
+      case 'bucket:shuffle':
+        ideaId = pickIdea((state ?? sync.state).bucket, ideaId)?.id ?? null;
+        void server.push({ t: 'vm:update', vm: vm() });
+        return { ok: true, data: null };
       case 'window:openMain':
         await invoke('open_main', { route: req.route ?? null });
         return { ok: true, data: null };
       default:
-        // The bucket list arrives with that feature.
         return { ok: false, error: 'unsupported' };
     }
   });

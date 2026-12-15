@@ -132,6 +132,8 @@ describe('popupViewModel', () => {
     snapshots: [],
     scrapbook: [],
     uploads: [],
+    bucket: [],
+    pendingBucket: [],
   };
 
   it('never carries the session or email', () => {
@@ -146,8 +148,31 @@ describe('popupViewModel', () => {
       weather: { me: null, partner: null },
       question: null,
       snap: null,
+      idea: null,
     });
     expect(JSON.stringify(vm)).not.toContain('secret@example.com');
+  });
+
+  it('shows the picked bucket-list idea only while it is open', () => {
+    const item = {
+      id: 'i1',
+      createdBy: 'b',
+      title: 'Stargazing',
+      note: 'private-ish note',
+      category: 'someday' as const,
+      done: false,
+      doneAt: null,
+      doneBy: null,
+      scrapbookEntryId: null,
+      sort: 0,
+      createdAt: '2026-12-01T00:00:00Z',
+      clientId: null,
+    };
+    const extras = { now: new Date(), weather: { me: null, partner: null }, ideaId: 'i1' };
+    const vm = popupViewModel({ ...base, bucket: [item] }, extras);
+    expect(vm.idea).toEqual({ title: 'Stargazing' });
+    expect(popupViewModel({ ...base, bucket: [{ ...item, done: true }] }, extras).idea).toBeNull();
+    expect(popupViewModel({ ...base, partner: null, bucket: [item] }, extras).idea).toBeNull();
   });
 
   it('adds today’s hearts, the next plan and the weather', () => {
