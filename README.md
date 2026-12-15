@@ -173,3 +173,7 @@ Until a code-signing certificate exists, Windows SmartScreen warns on install ("
 ```powershell
 Get-FileHash .\Tidepool_0.1.0_x64-setup.exe -Algorithm SHA256
 ```
+
+## License
+
+All rights reserved (see `LICENSE`). The code is public to read, not to reuse. Third-party parts keep their own licenses, listed in `THIRD_PARTY_NOTICES.md`.

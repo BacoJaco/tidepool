@@ -294,6 +294,16 @@ don't edit by hand.
 | zlib-rs | 0.6.9 | Zlib |
 | zmij | 1.0.23 | MIT |
 
+## Source code for MPL-2.0 components
+
+These are used unmodified. Their source code is available at:
+
+- cssparser 0.38.0: https://github.com/servo/rust-cssparser
+- cssparser-macros 0.7.1: https://github.com/servo/rust-cssparser
+- dtoa-short 0.3.5: https://github.com/upsuper/dtoa-short
+- option-ext 0.2.0: https://github.com/soc/option-ext.git
+- selectors 0.41.0: https://github.com/servo/stylo
+
 ## License texts
 
 ### @supabase/auth-js 2.120.0, @supabase/functions-js 2.120.0, @supabase/postgrest-js 2.120.0, @supabase/realtime-js 2.120.0, @supabase/storage-js 2.120.0, @supabase/supabase-js 2.120.0
