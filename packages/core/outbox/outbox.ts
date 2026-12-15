@@ -40,7 +40,13 @@ export function backoffDelay(attempt: number, random: () => number = Math.random
 }
 
 /** Errors worth retrying later. Others mean the write can never succeed as-is. */
-const RETRYABLE = new Set<AppError['code']>(['offline', 'server', 'rate_limited', 'auth']);
+const RETRYABLE = new Set<AppError['code']>([
+  'offline',
+  'paused',
+  'server',
+  'rate_limited',
+  'auth',
+]);
 
 export class Outbox {
   readonly #now: () => number;
@@ -101,8 +107,8 @@ export class Outbox {
           nextAttemptAt: this.#now() + backoffDelay(item.attempts, this.#random),
           lastError: res.error.code,
         });
-        // Keep order: if the network is down, later items would fail too.
-        if (res.error.code === 'offline') break;
+        // Keep order: if the network is down or the server asleep, later items would fail too.
+        if (res.error.code === 'offline' || res.error.code === 'paused') break;
       } else {
         await this.store.delete(item.id);
         this.#onDrop?.(item, res.error);

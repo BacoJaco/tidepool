@@ -46,6 +46,7 @@ export function tooltipText(partner: Profile | null, now: Date): string {
 }
 
 export function trayStateFor(s: SyncState): TrayState {
+  if (s.error?.code === 'paused') return 'paused-backend';
   if (s.offline || s.status === 'unavailable') return 'offline';
   // A dot while your partner has answered today's question and you haven't.
   const t = s.today;

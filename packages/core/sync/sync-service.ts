@@ -387,7 +387,7 @@ export class SyncService {
       await this.refreshAll();
       return ok({ pending: false, answer: res.value });
     }
-    if (res.error.code !== 'offline' || !this.#outbox) return res;
+    if ((res.error.code !== 'offline' && res.error.code !== 'paused') || !this.#outbox) return res;
     await this.#outbox.enqueue('answer', { spaceId: space.id, body: text } satisfies AnswerPayload);
     const pendingAnswer = { day: today?.day ?? '', body: text };
     this.#set({ ...this.#state, pendingAnswer });
@@ -625,7 +625,7 @@ export class SyncService {
       this.#scheduleRefresh();
       return ok({ pending: false });
     }
-    if (res.error.code !== 'offline' || !this.#outbox) return res;
+    if ((res.error.code !== 'offline' && res.error.code !== 'paused') || !this.#outbox) return res;
     const id = await this.#outbox.enqueue('bucket', {
       spaceId: space.id,
       ...clean,

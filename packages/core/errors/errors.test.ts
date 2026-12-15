@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { err, ok, toAppError } from './index.ts';
+import { err, ok, SERVER_PAUSED, toAppError } from './index.ts';
 
 describe('Result helpers', () => {
   it('wraps values', () => {
@@ -9,6 +9,7 @@ describe('Result helpers', () => {
   it('maps every error code to a user-safe message', () => {
     const codes = [
       'offline',
+      'paused',
       'auth',
       'forbidden',
       'conflict',
@@ -25,6 +26,16 @@ describe('Result helpers', () => {
 });
 
 describe('toAppError', () => {
+  it('recognises a paused Supabase project however a client reports it', () => {
+    expect(toAppError(new Error(SERVER_PAUSED)).code).toBe('paused');
+    // postgrest-js and storage-js wrap fetch failures into their own messages.
+    expect(toAppError({ message: `Error: ${SERVER_PAUSED}`, code: '' }).code).toBe('paused');
+    expect(toAppError({ name: 'AuthRetryableFetchError', message: SERVER_PAUSED }).code).toBe(
+      'paused',
+    );
+    expect(toAppError({ status: 540, message: 'x' }).code).toBe('paused');
+  });
+
   it('maps server reason codes raised by RPCs', () => {
     expect(toAppError({ code: 'P0001', message: 'rate_limited' }).code).toBe('rate_limited');
     expect(toAppError({ code: 'P0001', message: 'already_in_space' })).toMatchObject({
