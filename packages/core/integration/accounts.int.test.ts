@@ -362,6 +362,18 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(saved.ok && saved.value.notifyPrefs?.heartSound).toBe(false);
     expect(saved.ok && saved.value.notifyPrefs?.nudgeAt).toBe('19:30');
     expect(saved.ok && saved.value.quietHours).toEqual({ start: '22:00', end: '07:30' });
+
+    const themed = await fish.ds.saveProfile({
+      ...PROFILE,
+      displayName: 'Fish',
+      theme: { fishBall: true, ui: 'dark', bubbles: false, accessory: 'bow' },
+    });
+    expect(themed.ok && themed.value.theme).toEqual({
+      fishBall: true,
+      ui: 'dark',
+      bubbles: false,
+      accessory: 'bow',
+    });
   });
 
   it('deletes an account, its rows and its photo files', async () => {

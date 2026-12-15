@@ -1,9 +1,11 @@
 // Draws the living scene into a small canvas every frame: water, light, weather and the two
 // characters. Framework-free; PoolScene.svelte owns the canvas and feeds it state.
 
+import type { AccessoryId } from '@tidepool/core';
 import { heart, KIND_ACCENT, sprite, type Expr, type Kind } from './sprites.ts';
 import type { Phase, Season, Weather } from './time.ts';
 import { canvas, clamp, ctx2d, ell, hs } from './util.ts';
+import { drawWear } from './wear.ts';
 import { BALL_R, buildWorld, layoutFor, paletteFor, type Layout, type World } from './world.ts';
 
 export interface SceneActor {
@@ -14,6 +16,8 @@ export interface SceneActor {
   /** Fish only: rolls around the beach in a water ball instead of swimming in the pool. */
   readonly ball: boolean;
   readonly asleep: boolean;
+  /** Something the character wears (unlocked by the two of you over time). */
+  readonly accessory?: AccessoryId | null;
 }
 
 export interface SceneState {
@@ -23,6 +27,8 @@ export interface SceneState {
   readonly weather: Weather;
   /** Keepsake shells on the sand. */
   readonly shells: number;
+  /** Bubbles drift up through the tidepool (never with reduced motion). */
+  readonly bubbles?: boolean;
 }
 
 /** Where to put an actor's name tag, in art pixels (top-left of the tag). */
@@ -103,6 +109,7 @@ export class PoolEngine {
   #heart: { from: string; to: string; t: number } | null = null;
   #happy = new Map<string, number>();
   #rings: { x: number; y: number; t: number }[] = [];
+  #bubbles: { x: number; y: number; t: number; life: number; big: boolean }[] = [];
   #splash: { x: number; y: number; t: number }[] = [];
   #parts: Particle[] = [];
   #placed: Placed[] = [];
@@ -327,6 +334,29 @@ export class PoolEngine {
         g.fillRect(bx + Math.round(Math.sin(t * 2 + j * 0.5 + i) * (j / h) * 1.6), by - j, 1, 1);
       }
     });
+
+    // Ambient bubbles: a few at a time rise from the pool floor, wobble and pop.
+    if (s.bubbles && !this.#still && np) {
+      if (this.#bubbles.length < 6 && Math.random() < dt * 1.4) {
+        const [x, y] = poolAt(Math.random());
+        this.#bubbles.push({ x, y, t, life: 1.6 + Math.random() * 1.4, big: Math.random() < 0.35 });
+      }
+      this.#bubbles = this.#bubbles.filter((b) => t - b.t < b.life);
+      for (const b of this.#bubbles) {
+        const k = (t - b.t) / b.life;
+        const x = Math.round(b.x + Math.sin((t - b.t) * 5 + b.y) * 0.8);
+        const y = Math.round(b.y - k * 9);
+        g.globalAlpha = k > 0.8 ? (1 - k) * 5 * 0.8 : 0.8;
+        g.fillStyle = '#e8fbff';
+        if (b.big && k > 0.25) {
+          g.fillRect(x, y - 1, 1, 1);
+          g.fillRect(x - 1, y, 1, 1);
+          g.fillRect(x + 1, y, 1, 1);
+          g.fillRect(x, y + 1, 1, 1);
+        } else g.fillRect(x, y, 1, 1);
+      }
+      g.globalAlpha = 1;
+    } else this.#bubbles.length = 0;
     if (
       s.weather === 'rain' &&
       s.season !== 'winter' &&
@@ -495,12 +525,26 @@ export class PoolEngine {
       g.globalAlpha = 1;
     };
 
+    const wear = (
+      a: SceneActor,
+      fr: number,
+      tuck: boolean,
+      x0: number,
+      y0: number,
+      w: number,
+      left: boolean,
+    ) => {
+      if (a.accessory) drawWear(g, a.accessory, a.kind, fr, tuck, x0, y0, w, left);
+    };
+
     const drawTurtle = (e: (typeof sandy)[number]) => {
-      const cv = sprite('turtle', frame(e.a, 5, e.a.asleep || e.tuck), expr(e.a, e.i), e.tuck);
+      const fr = frame(e.a, 5, e.a.asleep || e.tuck);
+      const cv = sprite('turtle', fr, expr(e.a, e.i), e.tuck);
       const x0 = Math.round(e.x - cv.width / 2);
       const y0 = Math.round(e.y - cv.height) + hop(e.a);
       shadow(e.x - 1, e.y - 1, 10, 2, '#4a2e3a', 0.28);
       blit(cv, x0, y0, e.left);
+      wear(e.a, fr, e.tuck, x0, y0, cv.width, e.left);
       if (e.a.asleep) zzz(x0 + cv.width - 6, y0);
       placed.push({
         a: e.a,
@@ -522,7 +566,8 @@ export class PoolEngine {
 
     const drawBall = (e: (typeof sandy)[number]) => {
       const R = BALL_R;
-      const cv = sprite('fish', frame(e.a, 6, e.a.asleep), expr(e.a, e.i));
+      const fr = frame(e.a, 6, e.a.asleep);
+      const cv = sprite('fish', fr, expr(e.a, e.i));
       const cx = Math.round(e.x);
       const cy = Math.round(e.y) - R + hop(e.a);
       const inR = (x: number, y: number, r: number) => x * x + y * y <= r * r + r * 0.8;
@@ -542,6 +587,7 @@ export class PoolEngine {
       const fy =
         cy - (cv.height >> 1) + 1 + (e.a.asleep || this.#still ? 0 : Math.floor(t * 2) % 2);
       blit(cv, fx, fy, e.left);
+      wear(e.a, fr, false, fx, fy, cv.width, e.left);
       g.fillStyle = '#5ec0e6';
       g.globalAlpha = 0.22;
       each((x, y) => {
@@ -607,11 +653,13 @@ export class PoolEngine {
       .forEach((e) => (e.a.kind === 'turtle' ? drawTurtle(e) : drawBall(e)));
 
     for (const e of swimmers) {
-      const cv = sprite('fish', frame(e.a, 6, e.a.asleep), expr(e.a, e.i));
+      const fr = frame(e.a, 6, e.a.asleep);
+      const cv = sprite('fish', fr, expr(e.a, e.i));
       const x0 = Math.round(e.x - cv.width / 2);
       const y0 = Math.round(e.y - cv.height / 2) + hop(e.a);
       shadow(e.x, e.y + 6, 6, 1.5, paletteFor(s.season, s.weather).pool[0]!, 0.6);
       blit(cv, x0, y0, e.left);
+      wear(e.a, fr, false, x0, y0, cv.width, e.left);
       if (!this.#still && Math.random() < 0.004)
         this.#rings.push({ x: x0 + (cv.width >> 1), y: y0 + (cv.height >> 1), t });
       if (e.a.asleep) zzz(x0 + cv.width - 6, y0);

@@ -339,7 +339,7 @@ export class SupabaseDataSource implements DataSource {
               sleep_start: input.sleepStart,
               sleep_end: input.sleepEnd,
               temp_unit: input.tempUnit,
-              ...(input.theme ? { theme: { fishBall: input.theme.fishBall } } : {}),
+              ...(input.theme ? { theme: { ...parseTheme(input.theme) } } : {}),
               ...(input.notifyPrefs ? { notify_prefs: { ...input.notifyPrefs } } : {}),
               ...(input.quietHours ? { quiet_hours: { ...input.quietHours } } : {}),
             },
