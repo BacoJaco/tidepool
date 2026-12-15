@@ -119,7 +119,14 @@ sw.addEventListener('push', (e) => {
   const tag = typeof msg.tag === 'string' ? msg.tag : 'tidepool';
   const tab = typeof msg.tab === 'string' && TABS.includes(msg.tab) ? msg.tab : 'glance';
   // `renotify` is newer than the DOM types here.
-  const options = { body, tag, renotify: true, data: { tab } } as NotificationOptions;
+  const options = {
+    body,
+    tag,
+    renotify: true,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/badge-96.png',
+    data: { tab },
+  } as NotificationOptions;
   e.waitUntil(sw.registration.showNotification(title, options));
 });
 
