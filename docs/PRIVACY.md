@@ -27,4 +27,6 @@ No analytics, tracking, ads or third-party SDKs. All tables live in one Supabase
 
 Sent to a third party: the rounded coordinates (no name, account or other data) go to Open-Meteo to fetch current weather, about every 30 minutes while the app runs. City search sends the typed text to Open-Meteo geocoding.
 
+On your device: a copy of recent data for offline use, and downloaded snapshot and scrapbook photos so they open without downloading again. Both are cleared when you sign out or another account signs in.
+
 Not stored: location history, "last online", read receipts, typing status, device identifiers, analytics events.

@@ -1,6 +1,6 @@
 // Signed links for snapshot files, loaded on demand and shared by every photo on screen.
 
-import type { SyncService } from '@tidepool/core';
+import type { PhotoBucket, SyncService } from '@tidepool/core';
 
 export class PhotoLinks {
   urls = $state<Record<string, string>>({});
@@ -8,7 +8,10 @@ export class PhotoLinks {
   #asked: Record<string, true> = {};
 
   /** A getter, so the component's current `sync` prop is used. */
-  constructor(private readonly sync: () => SyncService) {}
+  constructor(
+    private readonly sync: () => SyncService,
+    private readonly bucket: PhotoBucket = 'snapshots',
+  ) {}
 
   /** Ask for links to any of these paths not asked for yet. */
   want(paths: readonly (string | null | undefined)[]): void {
@@ -16,7 +19,7 @@ export class PhotoLinks {
     if (!fresh.length) return;
     for (const p of fresh) this.#asked[p] = true;
     void this.sync()
-      .photoUrls(fresh)
+      .photoUrls(fresh, this.bucket)
       .then((got) => {
         this.urls = { ...this.urls, ...got };
       });

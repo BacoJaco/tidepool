@@ -21,7 +21,11 @@ import type {
   Profile,
   ProfileInput,
   RealtimeStatus,
+  EntryInput,
+  PhotoBucket,
   PhotoUpload,
+  ScrapbookEntry,
+  ScrapbookPhoto,
   Session,
   Snapshot,
   Space,
@@ -92,6 +96,34 @@ interface TodayJson {
 }
 
 const SNAPSHOT_BUCKET = 'snapshots';
+const SCRAPBOOK_BUCKET = 'scrapbook';
+
+type EntryRow = Database['public']['Tables']['scrapbook_entries']['Row'];
+type PhotoRow = Database['public']['Tables']['scrapbook_photos']['Row'];
+
+const toPhoto = (r: PhotoRow): ScrapbookPhoto => ({
+  id: r.id,
+  entryId: r.entry_id,
+  createdBy: r.created_by,
+  storagePath: r.storage_path,
+  thumbPath: r.thumb_path,
+  width: r.width,
+  height: r.height,
+  sort: r.sort,
+});
+
+const toEntry = (r: EntryRow & { scrapbook_photos?: PhotoRow[] | null }): ScrapbookEntry => ({
+  id: r.id,
+  createdBy: r.created_by,
+  happenedOn: r.happened_on,
+  title: r.title ?? '',
+  note: r.note ?? '',
+  tags: r.tags,
+  createdAt: r.created_at,
+  photos: (r.scrapbook_photos ?? [])
+    .map(toPhoto)
+    .sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id)),
+});
 
 const toPing = (r: PingRow): Ping => ({
   id: r.id,
@@ -519,17 +551,146 @@ export class SupabaseDataSource implements DataSource {
     });
   }
 
-  signSnapshotUrls(paths: readonly string[]): Promise<Result<Record<string, string>>> {
+  signPhotoUrls(
+    bucket: PhotoBucket,
+    paths: readonly string[],
+  ): Promise<Result<Record<string, string>>> {
     return attempt(async () => {
       if (paths.length === 0) return {};
       const { data, error } = await this.client.storage
-        .from(SNAPSHOT_BUCKET)
+        .from(bucket)
         .createSignedUrls([...paths], 3600);
       if (error) throw error;
       const out: Record<string, string> = {};
       for (const d of data ?? []) if (d.path && d.signedUrl && !d.error) out[d.path] = d.signedUrl;
       return out;
     });
+  }
+
+  listScrapbook(): Promise<Result<ScrapbookEntry[]>> {
+    return attempt(async () => {
+      const rows = unwrap(
+        await this.client
+          .from('scrapbook_entries')
+          .select('*, scrapbook_photos (*)')
+          .order('happened_on', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(2000),
+      );
+      return rows.map((r) => toEntry(r as EntryRow & { scrapbook_photos: PhotoRow[] }));
+    });
+  }
+
+  async saveEntry(
+    spaceId: string,
+    input: EntryInput,
+    opts: { id?: string; clientId?: string },
+  ): Promise<Result<ScrapbookEntry>> {
+    const values = {
+      happened_on: input.happenedOn,
+      title: input.title.trim() || null,
+      note: input.note.trim() || null,
+      tags: [...input.tags],
+    };
+    const res = await attempt(async () => {
+      const row = unwrap(
+        opts.id
+          ? await this.client
+              .from('scrapbook_entries')
+              .update(values)
+              .eq('id', opts.id)
+              .select('*, scrapbook_photos (*)')
+              .single()
+          : await this.client
+              .from('scrapbook_entries')
+              .insert({ ...values, space_id: spaceId, client_id: opts.clientId ?? null })
+              .select('*, scrapbook_photos (*)')
+              .single(),
+      );
+      return toEntry(row as EntryRow & { scrapbook_photos: PhotoRow[] });
+    });
+    if (res.ok || res.error.code !== 'conflict' || !opts.clientId) return res;
+    // A retry after a lost reply: hand back the entry that already landed.
+    return attempt(async () =>
+      toEntry(
+        unwrap(
+          await this.client
+            .from('scrapbook_entries')
+            .select('*, scrapbook_photos (*)')
+            .eq('client_id', opts.clientId!)
+            .single(),
+        ) as EntryRow & { scrapbook_photos: PhotoRow[] },
+      ),
+    );
+  }
+
+  async deleteEntry(entry: ScrapbookEntry): Promise<Result<void>> {
+    const res = await attempt(async () => {
+      unwrapMaybe(await this.client.from('scrapbook_entries').delete().eq('id', entry.id));
+    });
+    if (!res.ok) return res;
+    // Rows are gone (their files are queued for server cleanup too); remove the files now.
+    const paths = entry.photos.flatMap((p) => [p.storagePath, p.thumbPath]);
+    if (paths.length) await this.client.storage.from(SCRAPBOOK_BUCKET).remove(paths);
+    return ok(undefined);
+  }
+
+  async addEntryPhoto(
+    spaceId: string,
+    entryId: string,
+    photoId: string,
+    photo: PhotoUpload,
+    sort: number,
+  ): Promise<Result<ScrapbookPhoto>> {
+    const base = `${spaceId}/${entryId}/${photoId}`;
+    const storage = this.client.storage.from(SCRAPBOOK_BUCKET);
+    for (const [path, blob] of [
+      [`${base}.jpg`, photo.full],
+      [`${base}_thumb.jpg`, photo.thumb],
+    ] as const) {
+      const { error } = await storage.upload(path, blob, {
+        contentType: 'image/jpeg',
+        cacheControl: '31536000',
+        upsert: false,
+      });
+      const status = (error as { statusCode?: string | number } | null)?.statusCode;
+      if (error && String(status) !== '409') return { ok: false, error: toAppError(error) };
+    }
+    const res = await attempt(async () =>
+      toPhoto(
+        unwrap(
+          await this.client
+            .from('scrapbook_photos')
+            .insert({
+              id: photoId,
+              entry_id: entryId,
+              space_id: spaceId,
+              storage_path: `${base}.jpg`,
+              thumb_path: `${base}_thumb.jpg`,
+              width: photo.width,
+              height: photo.height,
+              sort,
+            })
+            .select('*')
+            .single(),
+        ),
+      ),
+    );
+    if (res.ok || res.error.code !== 'conflict') return res;
+    return attempt(async () =>
+      toPhoto(
+        unwrap(await this.client.from('scrapbook_photos').select('*').eq('id', photoId).single()),
+      ),
+    );
+  }
+
+  async deleteEntryPhoto(photo: ScrapbookPhoto): Promise<Result<void>> {
+    const res = await attempt(async () => {
+      unwrapMaybe(await this.client.from('scrapbook_photos').delete().eq('id', photo.id));
+    });
+    if (!res.ok) return res;
+    await this.client.storage.from(SCRAPBOOK_BUCKET).remove([photo.storagePath, photo.thumbPath]);
+    return ok(undefined);
   }
 
   setHomeTimezone(tz: string): Promise<Result<void>> {

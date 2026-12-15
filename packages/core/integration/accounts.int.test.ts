@@ -161,7 +161,10 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     const blind = await turtle.ds.getToday();
     expect(blind.ok && blind.value.partnerSnapped).toBe(true);
     expect(blind.ok && blind.value.partnerSnapshot).toBeNull();
-    const denied = await turtle.ds.signSnapshotUrls([mine.value.storagePath, mine.value.thumbPath]);
+    const denied = await turtle.ds.signPhotoUrls('snapshots', [
+      mine.value.storagePath,
+      mine.value.thumbPath,
+    ]);
     expect(denied.ok && denied.value).toEqual({});
     // Not even a direct download.
     const direct = await turtle.ds.client.storage
@@ -177,7 +180,7 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
 
     const theirs = await turtle.ds.uploadSnapshot(spaceId, day, photo, crypto.randomUUID());
     expect(theirs.ok).toBe(true);
-    const urls = await turtle.ds.signSnapshotUrls([mine.value.storagePath]);
+    const urls = await turtle.ds.signPhotoUrls('snapshots', [mine.value.storagePath]);
     const url = urls.ok ? urls.value[mine.value.storagePath] : undefined;
     expect(url).toBeTruthy();
     const bytes = new Uint8Array(await (await fetch(url!)).arrayBuffer());
@@ -186,6 +189,53 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
 
     const list = await fish.ds.listSnapshots();
     expect(list.ok && list.value.length).toBe(2);
+  });
+
+  it('shares scrapbook memories and removes their files on delete', async () => {
+    const { fish, turtle, spaceId } = await pair();
+    const made = await fish.ds.saveEntry(
+      spaceId,
+      { happenedOn: '2026-12-01', title: 'Castle', note: 'Done!', tags: ['minecraft'] },
+      { clientId: crypto.randomUUID() },
+    );
+    if (!made.ok) throw new Error(`saveEntry failed: ${made.error.code}`);
+    const photo = {
+      full: new Blob([JPEG], { type: 'image/jpeg' }),
+      thumb: new Blob([JPEG], { type: 'image/jpeg' }),
+      width: 1,
+      height: 1,
+    };
+    const added = await fish.ds.addEntryPhoto(
+      spaceId,
+      made.value.id,
+      crypto.randomUUID(),
+      photo,
+      0,
+    );
+    if (!added.ok) throw new Error(`addEntryPhoto failed: ${added.error.code}`);
+
+    const seen = await turtle.ds.listScrapbook();
+    expect(seen.ok && seen.value[0]?.photos.map((p) => p.id)).toEqual([added.value.id]);
+    const urls = await turtle.ds.signPhotoUrls('scrapbook', [added.value.thumbPath]);
+    expect(urls.ok && urls.value[added.value.thumbPath]).toBeTruthy();
+
+    const edited = await turtle.ds.saveEntry(
+      spaceId,
+      { happenedOn: '2026-12-01', title: 'Castle!', note: '', tags: ['minecraft', 'milestone'] },
+      { id: made.value.id },
+    );
+    expect(edited.ok && edited.value.tags).toEqual(['minecraft', 'milestone']);
+    const badTags = await fish.ds.saveEntry(
+      spaceId,
+      { happenedOn: '2026-12-01', title: '', note: '', tags: ['Not OK'] },
+      {},
+    );
+    expect(badTags.ok).toBe(false);
+
+    if (!seen.ok || !seen.value[0]) throw new Error('no entry');
+    expect((await turtle.ds.deleteEntry(seen.value[0])).ok).toBe(true);
+    const left = await admin().storage.from('scrapbook').list(`${spaceId}/${made.value.id}`);
+    expect(left.data ?? []).toEqual([]);
   });
 
   it('sends hearts, shares events and keeps notification choices', async () => {

@@ -4,16 +4,16 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 ## Status
 
-| Piece               | Path                     | State                                                                                                                                                                                                       |
-| ------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop host window | `apps/desktop/src/host`  | Onboarding, beach scene, dashboard strip, hearts, daily question, Swaps gallery, Plans, settings (+ notifications, start with Windows, diagnostics); owns the backend; serves the popup and drives the tray |
-| Desktop popup       | `apps/desktop/src/popup` | Dashboard strip, beach scene, today's question card (drafts kept by the host), snapshot status with thumbnails, heart button and tally, Open / Settings / Quit; data only through the bus                   |
-| Host⇄popup bus      | `apps/desktop/src/bus`   | Typed requests (5 s timeout → offline) and pushed view-model updates over Tauri events                                                                                                                      |
-| Rust core           | `apps/desktop/src-tauri` | Tray (icon states, tooltip), popup window, single instance, autostart, window state, rotating logs, `secure_store_*`, `tray_set_*`, `open_main`, `app_quit`                                                 |
-| Phone PWA           | `apps/phone`             | Onboarding, install guide, password reset, tabs (Glance dashboard, Snap, Question, Heart, Plans under Add), settings                                                                                        |
-| Core                | `packages/core`          | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers                                                                               |
-| UI                  | `packages/ui`            | Pixel look (`look/`, `tokens/base.css`, bundled fonts), beach scene, shared screens (auth, profile, pairing, settings, onboarding gate), status strip, icon menu                                            |
-| Supabase            | `supabase/`              | Folders only (phase 1)                                                                                                                                                                                      |
+| Piece               | Path                     | State                                                                                                                                                                                                                  |
+| ------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop host window | `apps/desktop/src/host`  | Onboarding, beach scene, dashboard strip, hearts, daily question, Swaps gallery, Scrapbook, Plans, settings (+ notifications, start with Windows, diagnostics); owns the backend; serves the popup and drives the tray |
+| Desktop popup       | `apps/desktop/src/popup` | Dashboard strip, beach scene, today's question card (drafts kept by the host), snapshot status with thumbnails, heart button and tally, Open / Settings / Quit; data only through the bus                              |
+| Host⇄popup bus      | `apps/desktop/src/bus`   | Typed requests (5 s timeout → offline) and pushed view-model updates over Tauri events                                                                                                                                 |
+| Rust core           | `apps/desktop/src-tauri` | Tray (icon states, tooltip), popup window, single instance, autostart, window state, rotating logs, `secure_store_*`, `tray_set_*`, `open_main`, `app_quit`                                                            |
+| Phone PWA           | `apps/phone`             | Onboarding, install guide, password reset, tabs (Glance dashboard with latest memories, Snap, Question, Heart, Memory or Plan under Add), settings                                                                     |
+| Core                | `packages/core`          | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers                                                                                          |
+| UI                  | `packages/ui`            | Pixel look (`look/`, `tokens/base.css`, bundled fonts), beach scene, shared screens (auth, profile, pairing, settings, onboarding gate), status strip, icon menu                                                       |
+| Supabase            | `supabase/`              | Folders only (phase 1)                                                                                                                                                                                                 |
 
 ## Rules
 
@@ -65,6 +65,19 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 - Snapshots aren't queued offline: a photo is large and belongs to the moment, so the Send button shows the error and can be tried again.
 - Desktop Swaps page: one row per day (you | your partner), newest first, lazy-loaded thumbnails, and a full-size viewer with ←/→/Esc and Save to PC (a normal download).
 - Desktop popup: who has sent today's snapshot, with thumbnails once revealed; clicking opens Swaps. The tray shows the unread dot while your partner has sent one and you haven't, and a notification says so (switchable, silent in quiet hours, never showing the photo).
+
+## Scrapbook
+
+- A memory is a row in `scrapbook_entries` (date, title, note, up to 8 tags) plus up to 20 rows in `scrapbook_photos`. Photos go through the same resize/EXIF-strip as snapshots and are stored at `scrapbook/{space}/{entry}/{photo}.jpg` and `_thumb.jpg`. Either member can edit or delete any memory.
+- Saving a memory writes the row first, then uploads photos one at a time in the background. `SyncState.uploads` shows each photo as waiting, resizing, uploading or failed, with Retry and Skip. Uploads aren't queued across restarts: a failed photo stays in the form to try again.
+- Deleting a photo or memory removes the rows, then the client deletes the files. A trigger also queues the paths for the server cleanup job, so files the client couldn't remove are still deleted.
+- Desktop `/scrapbook`: memories grouped by month in a masonry grid, search over title/note/tags, tag filter chips, and dropping photos anywhere starts a new memory. `/scrapbook/{id}` shows the photos (full size only for the one on screen, ←/→/Esc), note, tags and who added it, with Edit and Delete.
+- Phone: Add tab switches between Memory and Plan; the Glance tab shows the six newest scrapbook photos.
+
+## Photo cache
+
+- `packages/core/images/cache.ts` keeps downloaded photos in Cache Storage, keyed by bucket and path (never the signed URL, which changes). Photos never change once uploaded, so a cached copy is always right. Opening the scrapbook again shows photos with no network.
+- The cache is cleared on sign-out and when a different account signs in. Where Cache Storage isn't available, the signed URL is used directly.
 
 ## Hearts
 

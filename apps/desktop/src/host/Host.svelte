@@ -4,6 +4,7 @@
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
   import SwapsPage from '@tidepool/ui/components/SwapsPage.svelte';
+  import ScrapbookPage from '@tidepool/ui/components/ScrapbookPage.svelte';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -101,7 +102,9 @@
           ? 'question'
           : route === '/swaps'
             ? 'swaps'
-            : 'home',
+            : route === '/scrapbook' || route.startsWith('/scrapbook/')
+              ? 'scrapbook'
+              : 'home',
   );
   const home = $derived(page === 'home');
   const next = $derived(nextEvent($sync.events, now));
@@ -143,7 +146,9 @@
               ? t('question.title')
               : page === 'swaps'
                 ? t('swaps.title')
-                : t('nav.settings')}
+                : page === 'scrapbook'
+                  ? t('book.title')
+                  : t('nav.settings')}
       </h1>
       <div class="top">
         <Strip
@@ -164,6 +169,15 @@
             extra={isTauri() ? desktopSection : undefined}
             extraLabel={t('settings.desktop')}
             notifications={isTauri()}
+          />
+        </div>
+      {:else if page === 'scrapbook'}
+        <div class="sheet scroll">
+          <ScrapbookPage
+            {sync}
+            app={$sync}
+            path={route.slice('/scrapbook'.length + 1)}
+            go={(p) => go(p ? `/scrapbook/${p}` : '/scrapbook')}
           />
         </div>
       {:else if page === 'swaps'}
@@ -190,6 +204,7 @@
             { key: '/home', icon: 'home', label: t('nav.home') },
             { key: '/question', icon: 'question', label: t('nav.question') },
             { key: '/swaps', icon: 'snap', label: t('nav.swaps') },
+            { key: '/scrapbook', icon: 'book', label: t('nav.scrapbook') },
             { key: '/events', icon: 'calendar', label: t('nav.plans') },
             { key: '/settings', icon: 'settings', label: t('nav.settings') },
           ]}

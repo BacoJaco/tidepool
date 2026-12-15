@@ -2,6 +2,7 @@
 export { t, hasMessage, type MessageKey } from './i18n/index.ts';
 export * from './errors/index.ts';
 export type * from './datasource/types.ts';
+export { cleanTag, MAX_ENTRY_PHOTOS, MAX_TAGS, SUGGESTED_TAGS } from './datasource/types.ts';
 export { SupabaseDataSource, AUTH_STORAGE_KEY } from './datasource/supabase.ts';
 export { FakeDataSource, FakeServer } from './datasource/fake.ts';
 export type { SecureStore, Notifier, FileSaver } from './platform/index.ts';

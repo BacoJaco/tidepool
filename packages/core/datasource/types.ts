@@ -85,6 +85,66 @@ export interface Snapshot {
   readonly createdAt: string;
 }
 
+export type PhotoBucket = 'snapshots' | 'scrapbook';
+
+export interface ScrapbookPhoto {
+  readonly id: string;
+  readonly entryId: string;
+  readonly createdBy: string;
+  readonly storagePath: string;
+  readonly thumbPath: string;
+  readonly width: number;
+  readonly height: number;
+  readonly sort: number;
+}
+
+/** A memory: a day, a title, a note, tags and up to 20 photos. */
+export interface ScrapbookEntry {
+  readonly id: string;
+  readonly createdBy: string;
+  /** 'YYYY-MM-DD' */
+  readonly happenedOn: string;
+  readonly title: string;
+  readonly note: string;
+  readonly tags: readonly string[];
+  readonly createdAt: string;
+  /** In display order; the first is the cover. */
+  readonly photos: readonly ScrapbookPhoto[];
+}
+
+export interface EntryInput {
+  readonly happenedOn: string;
+  readonly title: string;
+  readonly note: string;
+  readonly tags: readonly string[];
+}
+
+export const MAX_ENTRY_PHOTOS = 20;
+export const MAX_TAGS = 8;
+export const SUGGESTED_TAGS = [
+  'instagram',
+  'minecraft',
+  'date-night',
+  'visit',
+  'call',
+  'funny',
+  'milestone',
+] as const;
+
+/** Lowercase, letters/digits/dashes, up to 24 characters; null when nothing usable is left. */
+export function cleanTag(raw: string): string | null {
+  const t = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^#/, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 24);
+  return t ? t : null;
+}
+
 /** A photo ready to upload (already resized and stripped of metadata). */
 export interface PhotoUpload {
   readonly full: Blob;
@@ -191,8 +251,32 @@ export interface DataSource {
   ): Promise<Result<Snapshot>>;
   /** Every snapshot you may see, newest day first. */
   listSnapshots(): Promise<Result<Snapshot[]>>;
-  /** Short-lived (1 hour) links for snapshot files; paths you may not read are left out. */
-  signSnapshotUrls(paths: readonly string[]): Promise<Result<Record<string, string>>>;
+  /** Short-lived (1 hour) links for photo files; paths you may not read are left out. */
+  signPhotoUrls(
+    bucket: PhotoBucket,
+    paths: readonly string[],
+  ): Promise<Result<Record<string, string>>>;
+
+  // Scrapbook. Shared by both of you: either may add, edit or delete.
+  /** Every entry with its photos, newest day first. */
+  listScrapbook(): Promise<Result<ScrapbookEntry[]>>;
+  /** Creates an entry (`clientId` makes a retry land once), or updates it when `id` is given. */
+  saveEntry(
+    spaceId: string,
+    input: EntryInput,
+    opts: { id?: string; clientId?: string },
+  ): Promise<Result<ScrapbookEntry>>;
+  /** Deletes the entry, its photo rows and their files. */
+  deleteEntry(entry: ScrapbookEntry): Promise<Result<void>>;
+  /** Uploads one photo (both sizes) into an entry. `photoId` is chosen by the caller. */
+  addEntryPhoto(
+    spaceId: string,
+    entryId: string,
+    photoId: string,
+    photo: PhotoUpload,
+    sort: number,
+  ): Promise<Result<ScrapbookPhoto>>;
+  deleteEntryPhoto(photo: ScrapbookPhoto): Promise<Result<void>>;
 
   // Hearts and events. The server stamps the sender and space and rate-limits hearts.
   /** Hearts in your space sent at or after `since` (ISO time), oldest first. */

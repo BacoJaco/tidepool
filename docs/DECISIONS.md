@@ -174,3 +174,13 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** `set_home_timezone` changes the space's home timezone straight away. Today's question and answers stay as they are; the next question arrives at midnight in the new timezone. Either member of an active space can change it.
 - **Consequences:** no pending-change bookkeeping. A change can make the next question arrive a few hours earlier or later once, which the confirmation message explains.
+
+## ADR-034: The client deletes scrapbook files, with the queue as a backstop
+
+- **Decision:** after deleting a photo or memory row, the client removes the storage files itself. The existing delete trigger still queues the paths for the server cleanup job.
+- **Consequences:** files disappear at once in the normal case; if the client is offline or the request fails, the cleanup job removes them later. Removing an already-deleted file is harmless.
+
+## ADR-035: Photos are cached by storage path in Cache Storage
+
+- **Decision:** downloaded snapshot and scrapbook photos are kept in the browser's Cache Storage, keyed by bucket and path. Signed URLs are only used to fetch a photo the first time.
+- **Consequences:** fewer downloads and instant reopening. The cache is per device and is cleared on sign-out or when another account signs in, so one person's photos don't remain for the next.
