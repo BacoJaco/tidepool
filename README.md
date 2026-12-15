@@ -114,9 +114,38 @@ Done by a human as phases land. Each step gets full instructions here when its p
    4. Put `VITE_VAPID_PUBLIC_KEY=...` (the public key only) in the phone app's build environment.
    5. The daily reminder runs every 5 minutes through `pg_cron` (scheduled by the migration). Check Dashboard → Integrations → Cron shows `tidepool-nudges`.
 3. Deploy PWA to Cloudflare Pages; add URL to Supabase Auth redirect URLs (phase 6)
-4. Backup workflow secrets (phase 11)
+4. Weekly backups (free projects have none of their own). Repository → Settings → Secrets and variables → Actions → New repository secret, four times:
+   - `SUPABASE_DB_URL`: Dashboard → Connect → **Session pooler** connection string, with your database password filled in.
+   - `SUPABASE_URL`: `https://YOUR_PROJECT_REF.supabase.co`
+   - `SUPABASE_SERVICE_ROLE_KEY`: Dashboard → Project Settings → API keys → `service_role` (secret).
+   - `BACKUP_PASSPHRASE`: a long random passphrase. Keep a copy in your password manager: without it a backup can't be opened, and anyone with it can read one.
+
+   Then Actions → Backup → Run workflow once to check it. It runs every Monday and keeps each backup for 90 days (Actions → Backup → a run → Artifacts). See [Restore from a backup](#restore-from-a-backup).
+
 5. Installer: see [Releases](#releases). Install it on both PCs, sign in, and pair.
 6. Phones: open the PWA, Add to Home Screen, open it from the home screen, sign in, then Settings → Notifications → Turn on notifications
+
+## Restore from a backup
+
+You need: the `.tar.gz.gpg` artifact, the passphrase, a new (or emptied) Supabase project, and Git Bash with `psql` (PostgreSQL client tools) on your PATH.
+
+1. Unpack it:
+   ```bash
+   gpg --decrypt tidepool-backup-YYYY-MM-DD.tar.gz.gpg | tar -xzf - -C restore
+   ```
+   (`mkdir restore` first.) You get `db/roles.sql`, `db/schema.sql`, `db/data.sql` and `storage/`.
+2. Load the database into the new project, using its Session pooler connection string:
+   ```bash
+   psql --single-transaction --variable ON_ERROR_STOP=1 \
+     --file restore/db/roles.sql --file restore/db/schema.sql \
+     --command 'SET session_replication_role = replica' --file restore/db/data.sql \
+     --dbname "NEW_DB_URL"
+   ```
+3. Put the photos back:
+   ```bash
+   SUPABASE_URL=https://NEW_REF.supabase.co SUPABASE_SERVICE_ROLE_KEY=... node scripts/storage-backup.mjs restore restore/storage
+   ```
+4. Redo the setup steps above for the new project (auth settings, function secrets and deploys, the `private.settings` rows), and point both apps' `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` at it.
 
 ## Releases
 

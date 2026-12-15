@@ -1,0 +1,87 @@
+# Weekly backup of the production project (§15): free Supabase projects have no automatic
+# backups. Dumps roles, schema and data, copies every photo, encrypts the lot with the
+# BACKUP_PASSPHRASE secret and keeps it as a workflow artifact for 90 days. Restore steps are in
+# the README. Artifacts of a public repository can be downloaded by any signed-in GitHub user, so
+# the encryption is what keeps it private: use a long random passphrase and keep a copy offline.
+name: Backup
+
+on:
+  schedule:
+    - cron: '17 6 * * 1' # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Back up database and photos
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the backup secrets are set
+        id: ready
+        run: |
+          missing=""
+          for s in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_PASSPHRASE; do
+            [ -n "${!s}" ] || missing="$missing $s"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Backup skipped. Missing repository secrets:$missing (see README, Backups)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.ready.outputs.ok == 'true'
+      - uses: pnpm/action-setup@v6
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: steps.ready.outputs.ok == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Dump roles, schema and data
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/backup/db"
+          cd "$RUNNER_TEMP/backup/db"
+          sb="$GITHUB_WORKSPACE/node_modules/.bin/supabase"
+          "$sb" db dump --remote="$SUPABASE_DB_URL" --role-only -f roles.sql
+          "$sb" db dump --remote="$SUPABASE_DB_URL" -f schema.sql
+          "$sb" db dump --remote="$SUPABASE_DB_URL" --data-only --use-copy -f data.sql
+          ls -la
+      - name: Copy the photos
+        if: steps.ready.outputs.ok == 'true'
+        run: node scripts/storage-backup.mjs backup "$RUNNER_TEMP/backup/storage"
+      - name: Encrypt
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          day=$(date -u +%F)
+          echo "DAY=$day" >> "$GITHUB_ENV"
+          tar -C "$RUNNER_TEMP/backup" -czf - . |
+            gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback \
+              --passphrase-fd 3 3<<<"$BACKUP_PASSPHRASE" \
+              -o "$RUNNER_TEMP/tidepool-backup-$day.tar.gz.gpg"
+          rm -rf "$RUNNER_TEMP/backup"
+          ls -la "$RUNNER_TEMP"/*.gpg
+      - uses: actions/upload-artifact@v7
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          name: tidepool-backup-${{ env.DAY }}
+          path: ${{ runner.temp }}/tidepool-backup-${{ env.DAY }}.tar.gz.gpg
+          retention-days: 90
+          if-no-files-found: error
