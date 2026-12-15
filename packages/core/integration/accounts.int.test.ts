@@ -118,11 +118,18 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(t1.value.prompt?.id).toBe(t2.value.prompt?.id);
     expect(Date.parse(t1.value.rolloverAt)).toBeGreaterThan(Date.now());
 
-    const mine = await fish.ds.submitAnswer(spaceId, 'Fish says hi', crypto.randomUUID());
+    const firstId = crypto.randomUUID();
+    const mine = await fish.ds.submitAnswer(spaceId, 'Fish says hi', firstId);
     if (!mine.ok) throw new Error(`submitAnswer failed: ${mine.error.code}`);
-    // Answering again is treated as success and keeps the first answer.
+    // A retry of the same answer hands back the stored one.
+    const retry = await fish.ds.submitAnswer(spaceId, 'Fish says hi', firstId);
+    expect(retry.ok && retry.value.id).toBe(mine.value.id);
+    // A different second answer is refused and the first one stays.
     const again = await fish.ds.submitAnswer(spaceId, 'Second try', crypto.randomUUID());
-    expect(again.ok && again.value.id).toBe(mine.value.id);
+    expect(!again.ok && again.error.reason).toBe('already_answered');
+    // An answer queued for a day that has ended is refused, not filed under today.
+    const stale = await fish.ds.submitAnswer(spaceId, 'Old', crypto.randomUUID(), '2000-01-01');
+    expect(!stale.ok && stale.error.reason).toBe('stale_day');
 
     const blind = await turtle.ds.getToday();
     expect(blind.ok && blind.value.partnerAnswered).toBe(true);
