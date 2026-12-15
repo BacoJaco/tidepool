@@ -122,7 +122,7 @@ Done by a human as phases land. Each step gets full instructions here when its p
 
    Then Actions → Backup → Run workflow once to check it. It runs every Monday and keeps each backup for 90 days (Actions → Backup → a run → Artifacts). See [Restore from a backup](#restore-from-a-backup).
 
-5. Build installer, install on both PCs, pair (phase 11)
+5. Installer: see [Releases](#releases). Install it on both PCs, sign in, and pair.
 6. Phones: open the PWA, Add to Home Screen, open it from the home screen, sign in, then Settings → Notifications → Turn on notifications
 
 ## Restore from a backup
@@ -147,6 +147,29 @@ You need: the `.tar.gz.gpg` artifact, the passphrase, a new (or emptied) Supabas
    ```
 4. Redo the setup steps above for the new project (auth settings, function secrets and deploys, the `private.settings` rows), and point both apps' `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` at it.
 
+## Releases
+
+The version lives in the root `package.json`; the installer and both apps' About pages read it.
+
+1. One time: Repository → Settings → Secrets and variables → Actions → **Variables**: add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_PWA_URL` for the hosted project. They're public client values, so variables, not secrets.
+2. Bump the version, commit, and tag:
+   ```powershell
+   node scripts/set-version.mjs 0.2.0
+   ```
+   Then `cargo check` in `apps/desktop/src-tauri` (updates `Cargo.lock`), commit, `git tag v0.2.0`, `git push --tags`.
+3. Actions → Release builds `Tidepool_0.2.0_x64-setup.exe` and attaches it (with a `.sha256`) to a **draft** release. Check it, then publish.
+4. To update a PC, run the new installer over the old one. It installs for the current Windows user only (no admin prompt), keeps your sign-in and settings, and puts `THIRD_PARTY_NOTICES.md` next to the app.
+
+Local build: `pnpm build:desktop` (uses `.env.local`). The installer lands in `apps/desktop/src-tauri/target/release/bundle/nsis/`.
+
+### Automatic updates (optional, not turned on)
+
+Tauri's updater needs a signing key that only you hold. To turn it on later: `pnpm --filter @tidepool/desktop tauri signer generate -w ~/.tauri/tidepool.key` (keep the key and its password offline and in your password manager), add `tauri-plugin-updater`, put the public key and `https://github.com/BacoJaco/tidepool/releases/latest/download/latest.json` in `tauri.conf.json` under `plugins.updater`, set `bundle.createUpdaterArtifacts`, and give the Release workflow the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets. A lost key means users must reinstall by hand once.
+
 ## Unsigned builds
 
-Until a code-signing certificate exists, Windows SmartScreen warns on install: click **More info → Run anyway**.
+Until a code-signing certificate exists, Windows SmartScreen warns on install ("Windows protected your PC"): click **More info → Run anyway**. That's expected for any new unsigned app, and it shows once per version. Check the download against the `.sha256` on the release page if you like:
+
+```powershell
+Get-FileHash .\Tidepool_0.1.0_x64-setup.exe -Algorithm SHA256
+```

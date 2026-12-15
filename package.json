@@ -1,7 +1,7 @@
 {
   "name": "tidepool",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A private two-person tray app and phone companion.",
   "license": "UNLICENSED",
   "type": "module",
