@@ -212,3 +212,9 @@ Format: context → decision → consequences. Newest last.
 - **Context:** small rewards for using Tidepool together, without pressure to show up every day.
 - **Decision:** answered days (both of you), scrapbook memories and finished bucket-list ideas each count as a keepsake. Four accessories unlock at 3, 10, 25 and 50. The count is shared, so you earn them together. Your choice is saved in `profiles.theme.accessory` and shows on your character on both screens. Locks are only in the settings UI; a worn accessory stays on even if the count drops (a memory deleted), so nothing is ever taken away.
 - **Consequences:** accessories are drawn on top of the character sprite from an anchor per sprite frame (`packages/ui/scene/wear.ts`); a new character sprite needs its own anchor.
+
+## ADR-041: Third-party notices come from what actually ships
+
+- **Context:** §14.6 asks for notices via `license-checker` and `cargo-about`. Vite bundles some dev dependencies (Svelte) and leaves out unused ones, so a dependency list doesn't match what ships.
+- **Decision:** a small Vite plugin records the npm packages inside each production build; `scripts/notices.mjs` adds the Windows crates from `cargo metadata` (normal dependencies only) and the fonts, prints each license text once, and fails on GPL/LGPL/AGPL-only or unlicensed items. No extra tools to install. CI checks the file is current. Settings → About loads it on demand; the phone doesn't precache it.
+- **Consequences:** after changing dependencies, run `pnpm build && node scripts/notices.mjs` and commit the result.

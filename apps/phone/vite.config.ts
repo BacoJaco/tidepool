@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import pkg from '../../package.json' with { type: 'json' };
+import { bundledPackages } from '../../scripts/bundled-packages.mjs';
 
 /**
  * Builds src/sw.ts to /sw.js and fills in what it keeps offline: every other built file, and a
@@ -16,7 +17,8 @@ function serviceWorker(): Plugin {
       const sw = bundle['sw.js'];
       if (!sw || sw.type !== 'chunk') throw new Error('sw.js missing from the build');
       const files = Object.keys(bundle)
-        .filter((f) => f !== 'sw.js' && !f.endsWith('.map'))
+        // The license list is big and only read in Settings → About: fetched when opened.
+        .filter((f) => f !== 'sw.js' && !f.endsWith('.map') && !f.includes('THIRD_PARTY_NOTICES'))
         .map((f) => `/${f}`)
         .sort();
       const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
@@ -29,7 +31,7 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [svelte(), serviceWorker()],
+  plugins: [svelte(), serviceWorker(), bundledPackages('phone')],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   envDir: '../..',
   server: { port: 5174, strictPort: true },

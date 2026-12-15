@@ -7,6 +7,7 @@
   import CharacterSettings from './CharacterSettings.svelte';
   import Icon from './Icon.svelte';
   import LookSettings from './LookSettings.svelte';
+  import Notices from './Notices.svelte';
   import NotifySettings from './NotifySettings.svelte';
   import ProfileForm from './ProfileForm.svelte';
 
@@ -129,7 +130,7 @@
               {WEATHER_ATTRIBUTION.text}
             </a>
           </p>
-          <p class="muted">{t('settings.licenses')}: {t('settings.licensesSoon')}</p>
+          <Notices />
         </section>
       </Card>
     {/if}
