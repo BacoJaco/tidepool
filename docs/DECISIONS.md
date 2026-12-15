@@ -31,6 +31,7 @@ Format: context → decision → consequences. Newest last.
 - **Context:** Tauri won't compile without `icons/icon.ico`; real icons come from `scripts/gen-icons.ts` in phase 10.
 - **Decision:** `scripts/gen-placeholder-icons.mjs` writes an original 16×16 pixel "pool" upscaled to the required sizes (no dependencies).
 - **Consequences:** replace in phase 10. Provenance in `ASSETS.md`.
+- **Update:** replaced by `scripts/gen-icons.mjs` (a tide pool with a heart, drawn natively at 16/24/32/48 px; larger sizes are whole-number enlargements). The tray states are still drawn in Rust on top of `32x32.png`.
 
 ## ADR-006: Tauri plugins added per phase (phase 0)
 
