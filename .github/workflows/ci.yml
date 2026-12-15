@@ -104,8 +104,9 @@ jobs:
           pnpm --dir "$GITHUB_WORKSPACE" exec supabase db dump --remote="$db" --role-only -f "$RUNNER_TEMP/roles.sql"
           pnpm --dir "$GITHUB_WORKSPACE" exec supabase db dump --remote="$db" -f "$RUNNER_TEMP/schema.sql"
           pnpm --dir "$GITHUB_WORKSPACE" exec supabase db dump --remote="$db" --data-only --use-copy -f "$RUNNER_TEMP/data.sql"
-          grep -q 'CREATE TABLE.*public.profiles' "$RUNNER_TEMP/schema.sql"
-          grep -q 'COPY.*public.profiles' "$RUNNER_TEMP/data.sql"
+          # pg_dump quotes names: "public"."profiles".
+          grep -Eq 'CREATE TABLE .*"?public"?\."?profiles"?' "$RUNNER_TEMP/schema.sql"
+          grep -Eq 'COPY "?public"?\."?profiles"?' "$RUNNER_TEMP/data.sql"
       - name: Photo backup and restore round trip
         env:
           SUPABASE_URL: ${{ env.TIDEPOOL_IT_URL }}
