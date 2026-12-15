@@ -160,6 +160,7 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** panel colours switch with the phase of day where the viewer lives: light glass and dark text at dawn and day, dark glass and light text at dusk and night. Accent colours stay with each person's character. Contrast of text on the page colour is tested at every phase.
 - **Consequences:** no separate light/dark setting for now; the scene and the panels always agree. A manual override can come with the customization work.
+- **Update:** Settings → Look now offers Follow the time of day (default), Light or Dark, saved in `profiles.theme.ui`. The choice changes only the panels; the beach scene keeps following the real time.
 
 ## ADR-031: Hearts are sent now or not at all
 
@@ -205,3 +206,9 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** the service worker doesn't take over by itself. The app shows "A new version of Tidepool is ready" with a Reload button.
 - **Consequences:** an upload or a half-written answer is never interrupted by an update; until Reload, the old version keeps working.
+
+## ADR-040: Accessories unlock with shared keepsakes, never streaks
+
+- **Context:** small rewards for using Tidepool together, without pressure to show up every day.
+- **Decision:** answered days (both of you), scrapbook memories and finished bucket-list ideas each count as a keepsake. Four accessories unlock at 3, 10, 25 and 50. The count is shared, so you earn them together. Your choice is saved in `profiles.theme.accessory` and shows on your character on both screens. Locks are only in the settings UI; a worn accessory stays on even if the count drops (a memory deleted), so nothing is ever taken away.
+- **Consequences:** accessories are drawn on top of the character sprite from an anchor per sprite frame (`packages/ui/scene/wear.ts`); a new character sprite needs its own anchor.

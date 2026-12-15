@@ -70,12 +70,15 @@
         me: mine,
         ball: kind === 'fish' && p.theme?.fishBall === true,
         asleep: !mine && isAsleep(now, p.timezone, p.sleepStart, p.sleepEnd),
+        accessory: p.theme?.accessory ?? null,
       });
     }
     return out;
   });
 
   const tz = $derived(me?.timezone ?? localTz);
+  // Bubbles are a choice of whoever is looking at this screen.
+  const bubbles = $derived(me?.theme?.bubbles !== false);
   const phase = $derived(phaseAt(now, tz));
   const season = $derived(seasonAt(now, tz, me?.lat ?? null));
 
@@ -104,7 +107,7 @@
   // Read the state before touching the engine, so this effect tracks it even while the engine
   // is still being created.
   $effect(() => {
-    const state = { actors, phase, season, weather, shells };
+    const state = { actors, phase, season, weather, shells, bubbles };
     engine?.setState(state);
   });
 
@@ -152,7 +155,7 @@
   onMount(() => {
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     engine = new PoolEngine(cv, { reducedMotion, onLabels: (l) => (labels = l) });
-    engine.setState({ actors, phase, season, weather, shells });
+    engine.setState({ actors, phase, season, weather, shells, bubbles });
     fit();
     engine.start();
     const ro = new ResizeObserver(fit);

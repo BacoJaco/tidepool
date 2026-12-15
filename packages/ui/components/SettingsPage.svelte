@@ -6,6 +6,7 @@
   import Card from './Card.svelte';
   import CharacterSettings from './CharacterSettings.svelte';
   import Icon from './Icon.svelte';
+  import LookSettings from './LookSettings.svelte';
   import NotifySettings from './NotifySettings.svelte';
   import ProfileForm from './ProfileForm.svelte';
 
@@ -33,7 +34,7 @@
     pushControl?: Snippet | undefined;
   } = $props();
 
-  type SectionId = 'profile' | 'character' | 'notify' | 'extra' | 'account' | 'about';
+  type SectionId = 'profile' | 'look' | 'character' | 'notify' | 'extra' | 'account' | 'about';
   interface Section {
     id: SectionId;
     label: string;
@@ -43,6 +44,7 @@
   const sections = $derived(
     [
       { id: 'profile', label: t('settings.profile'), icon: 'heart' },
+      { id: 'look', label: t('settings.look'), icon: 'sun' },
       app.me?.avatarId === 'fish'
         ? { id: 'character', label: t('settings.character'), icon: 'shell' }
         : null,
@@ -107,6 +109,8 @@
           <ProfileForm {sync} initial={app.me} submitLabel={t('common.save')} />
         {/key}
       </Card>
+    {:else if current === 'look'}
+      <Card><LookSettings {sync} {app} /></Card>
     {:else if current === 'character'}
       <Card><CharacterSettings {sync} {app} /></Card>
     {:else if current === 'notify'}
