@@ -9,14 +9,29 @@ import type {
   Profile,
   ProfileInput,
   RealtimeStatus,
+  EntryInput,
+  PhotoBucket,
+  ScrapbookEntry,
+  ScrapbookPhoto,
   Session,
   Snapshot,
   Space,
   SpaceEvent,
   Today,
 } from '../datasource/types.ts';
+import { PhotoCache } from '../images/cache.ts';
 import { PhotoError, preparePhoto, type PhotoCodec } from '../images/photo.ts';
-import { err, ok, type AppError, type Result } from '../errors/index.ts';
+import { MAX_ENTRY_PHOTOS } from '../datasource/types.ts';
+import {
+  appError,
+  err,
+  ok,
+  type AppError,
+  type AppErrorReason,
+  type Result,
+} from '../errors/index.ts';
+
+const appErrorMessage = (reason: AppErrorReason) => appError('validation', reason).message;
 import { DEFAULT_THEME, type ProfileTheme } from '../profile/theme.ts';
 import {
   DEFAULT_NOTIFY,
@@ -57,6 +72,18 @@ export interface SyncState {
   readonly pendingAnswer: { readonly day: string; readonly body: string } | null;
   /** Every snapshot you may see (yours, and your partner's from days you both snapped). */
   readonly snapshots: readonly Snapshot[];
+  /** Scrapbook entries with their photos, newest day first. */
+  readonly scrapbook: readonly ScrapbookEntry[];
+  /** Photos being added to entries (finished ones drop off the list). */
+  readonly uploads: readonly PhotoUploadItem[];
+}
+
+export interface PhotoUploadItem {
+  readonly key: string;
+  readonly entryId: string;
+  readonly name: string;
+  readonly status: 'waiting' | 'preparing' | 'uploading' | 'failed';
+  readonly error: string | null;
 }
 
 /** Your partner answered today's question (announced once per day). */
@@ -94,6 +121,8 @@ export interface SyncOptions {
   now?: () => Date;
   /** Photo decoding/encoding; tests pass a fake. */
   photoCodec?: PhotoCodec;
+  /** Where photo bytes are kept; tests pass one without Cache Storage. */
+  photoCache?: PhotoCache;
 }
 
 const INITIAL: SyncState = {
@@ -112,6 +141,8 @@ const INITIAL: SyncState = {
   history: [],
   pendingAnswer: null,
   snapshots: [],
+  scrapbook: [],
+  uploads: [],
 };
 
 /** Signed links last an hour; reuse them for 50 minutes. */
@@ -135,6 +166,10 @@ export class SyncService {
   #snapSeenDay: string | null = null;
   readonly #urls = new Map<string, { url: string; at: number }>();
   readonly #photoCodec: PhotoCodec | undefined;
+  readonly #photoCache: PhotoCache;
+  /** Files waiting to upload, by upload key (kept for retries). */
+  readonly #uploadFiles = new Map<string, File | Blob>();
+  #uploading: Promise<void> | null = null;
   #rolloverTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #debounceMs: number;
   readonly #safetyIntervalMs: number;
@@ -159,6 +194,7 @@ export class SyncService {
     this.#outbox = opts.outbox;
     this.#now = opts.now ?? (() => new Date());
     this.#photoCodec = opts.photoCodec;
+    this.#photoCache = opts.photoCache ?? new PhotoCache();
   }
 
   get state(): SyncState {
@@ -331,25 +367,169 @@ export class SyncService {
     );
   }
 
-  /** Links for snapshot files, reused while fresh. Paths you may not see are left out. */
-  async photoUrls(paths: readonly string[]): Promise<Record<string, string>> {
+  /**
+   * Displayable links for photo files: from this device's photo cache when it has them,
+   * otherwise fetched once through a signed link and kept. Paths you may not see are left out.
+   */
+  async photoUrls(
+    paths: readonly string[],
+    bucket: PhotoBucket = 'snapshots',
+  ): Promise<Record<string, string>> {
     const now = this.#now().getTime();
     const out: Record<string, string> = {};
     const missing: string[] = [];
-    for (const p of new Set(paths)) {
-      const hit = this.#urls.get(p);
-      if (hit && now - hit.at < URL_TTL_MS) out[p] = hit.url;
-      else missing.push(p);
-    }
+    await Promise.all(
+      [...new Set(paths)].map(async (p) => {
+        const key = `${bucket}/${p}`;
+        const cached = await this.#photoCache.get(key);
+        const signed = this.#urls.get(key);
+        if (cached) out[p] = cached;
+        else if (signed && now - signed.at < URL_TTL_MS) out[p] = signed.url;
+        else missing.push(p);
+      }),
+    );
     if (missing.length) {
-      const res = await this.ds.signSnapshotUrls(missing);
+      const res = await this.ds.signPhotoUrls(bucket, missing);
       if (res.ok)
-        for (const [p, url] of Object.entries(res.value)) {
-          this.#urls.set(p, { url, at: now });
-          out[p] = url;
-        }
+        await Promise.all(
+          Object.entries(res.value).map(async ([p, signedUrl]) => {
+            const key = `${bucket}/${p}`;
+            const url = await this.#photoCache.put(key, signedUrl);
+            if (url === signedUrl) this.#urls.set(key, { url, at: now });
+            out[p] = url;
+          }),
+        );
     }
     return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Scrapbook
+  // ---------------------------------------------------------------------------
+
+  saveEntry(input: EntryInput, id?: string): Promise<Result<ScrapbookEntry>> {
+    const space = this.#state.space;
+    if (!space || space.status !== 'active') return Promise.resolve(err('forbidden', 'no_space'));
+    return this.#thenRefresh(
+      this.ds.saveEntry(space.id, input, id ? { id } : { clientId: crypto.randomUUID() }),
+    );
+  }
+
+  async deleteEntry(entry: ScrapbookEntry): Promise<Result<void>> {
+    // Forget queued uploads for it.
+    for (const u of this.#state.uploads.filter((x) => x.entryId === entry.id))
+      this.#uploadFiles.delete(u.key);
+    this.#set({
+      ...this.#state,
+      uploads: this.#state.uploads.filter((x) => x.entryId !== entry.id),
+    });
+    return this.#thenRefresh(this.ds.deleteEntry(entry));
+  }
+
+  deletePhoto(photo: ScrapbookPhoto): Promise<Result<void>> {
+    return this.#thenRefresh(this.ds.deleteEntryPhoto(photo));
+  }
+
+  /**
+   * Queue photos for an entry. They're resized and uploaded one at a time; each shows its own
+   * status, and a failed one can be retried without redoing the rest. Returns how many were
+   * queued (the rest would go over 20 photos per entry).
+   */
+  addPhotos(entryId: string, files: readonly (File | Blob)[]): number {
+    const entry = this.#state.scrapbook.find((e) => e.id === entryId);
+    const already =
+      (entry?.photos.length ?? 0) + this.#state.uploads.filter((u) => u.entryId === entryId).length;
+    const room = Math.max(0, MAX_ENTRY_PHOTOS - already);
+    const take = files.slice(0, room);
+    const items: PhotoUploadItem[] = take.map((f) => {
+      const key = crypto.randomUUID();
+      this.#uploadFiles.set(key, f);
+      return {
+        key,
+        entryId,
+        name: 'name' in f && typeof f.name === 'string' ? f.name : '',
+        status: 'waiting',
+        error: null,
+      };
+    });
+    this.#set({ ...this.#state, uploads: [...this.#state.uploads, ...items] });
+    void this.#runUploads();
+    return take.length;
+  }
+
+  retryUpload(key: string): void {
+    this.#patchUpload(key, { status: 'waiting', error: null });
+    void this.#runUploads();
+  }
+
+  dismissUpload(key: string): void {
+    this.#uploadFiles.delete(key);
+    this.#set({ ...this.#state, uploads: this.#state.uploads.filter((u) => u.key !== key) });
+  }
+
+  /** Resolves when nothing is waiting to upload (for tests and "Done" buttons). */
+  async uploadsSettled(): Promise<void> {
+    while (this.#uploading) await this.#uploading;
+  }
+
+  #patchUpload(key: string, patch: Partial<PhotoUploadItem>): void {
+    this.#set({
+      ...this.#state,
+      uploads: this.#state.uploads.map((u) => (u.key === key ? { ...u, ...patch } : u)),
+    });
+  }
+
+  #runUploads(): Promise<void> {
+    this.#uploading ??= (async () => {
+      for (;;) {
+        const next = this.#state.uploads.find((u) => u.status === 'waiting');
+        if (!next) break;
+        await this.#uploadOne(next);
+      }
+    })().finally(() => {
+      this.#uploading = null;
+    });
+    return this.#uploading;
+  }
+
+  async #uploadOne(item: PhotoUploadItem): Promise<void> {
+    const file = this.#uploadFiles.get(item.key);
+    const space = this.#state.space;
+    if (!file || !space) {
+      this.dismissUpload(item.key);
+      return;
+    }
+    this.#patchUpload(item.key, { status: 'preparing' });
+    let photo;
+    try {
+      photo = await preparePhoto(file, this.#photoCodec);
+    } catch (e) {
+      const problem = e instanceof PhotoError ? e.problem : 'unsupported';
+      this.#patchUpload(item.key, {
+        status: 'failed',
+        error: appErrorMessage(problem === 'too_big' ? 'photo_too_big' : 'photo_unsupported'),
+      });
+      return;
+    }
+    this.#patchUpload(item.key, { status: 'uploading' });
+    const entry = this.#state.scrapbook.find((e) => e.id === item.entryId);
+    const sort = (entry?.photos.reduce((m, p) => Math.max(m, p.sort), -1) ?? -1) + 1;
+    // The upload key doubles as the photo id, so a retry lands on the same row and files.
+    const res = await this.ds.addEntryPhoto(space.id, item.entryId, item.key, photo, sort);
+    if (!res.ok) {
+      this.#patchUpload(item.key, { status: 'failed', error: res.error.message });
+      return;
+    }
+    this.#uploadFiles.delete(item.key);
+    // Show it in the entry right away; the refresh confirms it.
+    this.#set({
+      ...this.#state,
+      uploads: this.#state.uploads.filter((u) => u.key !== item.key),
+      scrapbook: this.#state.scrapbook.map((e) =>
+        e.id === item.entryId ? { ...e, photos: [...e.photos, res.value] } : e,
+      ),
+    });
+    this.#scheduleRefresh();
   }
 
   /** The unsent draft for a day (kept in the cache, so a closed popup never loses text). */
@@ -444,11 +624,16 @@ export class SyncService {
         history: cached.history ?? [],
         pendingAnswer: cached.pendingAnswer ?? null,
         snapshots: cached.snapshots ?? [],
+        scrapbook: cached.scrapbook ?? [],
         status: 'ready',
         session,
       });
     } else {
-      if (cached) await this.cache.clear(); // someone else's data on a shared PC
+      if (cached) {
+        // Someone else's data on a shared PC.
+        await this.cache.clear();
+        await this.#photoCache.clear();
+      }
       this.#heartsSeenAt = null;
       this.#answerSeenDay = null;
       this.#snapSeenDay = null;
@@ -474,9 +659,14 @@ export class SyncService {
 
     // The question needs a space; ask only when there is one.
     const inSpace = space.ok && space.value !== null;
-    const [today, history, snapshots] = inSpace
-      ? await Promise.all([this.ds.getToday(), this.ds.listHistory(), this.ds.listSnapshots()])
-      : [ok(null), ok([] as HistoryDay[]), ok([] as Snapshot[])];
+    const [today, history, snapshots, scrapbook] = inSpace
+      ? await Promise.all([
+          this.ds.getToday(),
+          this.ds.listHistory(),
+          this.ds.listSnapshots(),
+          this.ds.listScrapbook(),
+        ])
+      : [ok(null), ok([] as HistoryDay[]), ok([] as Snapshot[]), ok([] as ScrapbookEntry[])];
     if (this.#state.session?.userId !== session.userId) return;
 
     if (
@@ -486,11 +676,12 @@ export class SyncService {
       !events.ok ||
       !today.ok ||
       !history.ok ||
-      !snapshots.ok
+      !snapshots.ok ||
+      !scrapbook.ok
     ) {
       const error =
-        [profiles, space, pings, events, today, history, snapshots].find((r) => !r.ok)?.error ??
-        null;
+        [profiles, space, pings, events, today, history, snapshots, scrapbook].find((r) => !r.ok)
+          ?.error ?? null;
       if (error?.code === 'auth') {
         await this.#toSignedOut();
         return;
@@ -530,6 +721,7 @@ export class SyncService {
       answerSeenDay: this.#answerSeenDay,
       snapshots: snapshots.value,
       snapSeenDay: this.#snapSeenDay,
+      scrapbook: scrapbook.value,
     };
     await this.cache.saveSnapshot(snapshot);
     this.#set({
@@ -541,6 +733,7 @@ export class SyncService {
       history: history.value,
       pendingAnswer,
       snapshots: snapshots.value,
+      scrapbook: scrapbook.value,
       status: 'ready',
       offline: false,
       error: null,
@@ -600,6 +793,7 @@ export class SyncService {
       answerSeenDay: this.#answerSeenDay,
       snapshots: s.snapshots,
       snapSeenDay: this.#snapSeenDay,
+      scrapbook: s.scrapbook,
     });
   }
 
@@ -661,6 +855,8 @@ export class SyncService {
     this.#answerSeenDay = null;
     this.#snapSeenDay = null;
     this.#urls.clear();
+    this.#uploadFiles.clear();
+    await this.#photoCache.clear();
     if (this.#rolloverTimer) clearTimeout(this.#rolloverTimer);
     this.#rolloverTimer = null;
     this.#set({ ...INITIAL, status: 'signedOut' });

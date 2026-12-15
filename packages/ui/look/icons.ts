@@ -213,6 +213,17 @@ const ICONS = {
     '..........',
     '....xx....',
   ],
+  book: [
+    'xxxxx.xxxxx',
+    'x...x.x...x',
+    'x.x.x.x.x.x',
+    'x...x.x...x',
+    'x.x.x.x.x.x',
+    'x...x.x...x',
+    'x.x.x.x.x.x',
+    'x...xxx...x',
+    'xxxxx.xxxxx',
+  ],
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { heartsToday, nextEvent, t, type MessageKey } from '@tidepool/core';
+  import EntryForm from '@tidepool/ui/components/EntryForm.svelte';
   import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
+  import LatestMemories from '@tidepool/ui/components/LatestMemories.svelte';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
   import SnapPage from '@tidepool/ui/components/SnapPage.svelte';
@@ -47,6 +49,9 @@
   const tabs = ['snap', 'heart', 'question', 'add', 'glance', 'settings'] as const;
   type Tab = (typeof tabs)[number];
   let active: Tab = $state('glance');
+  // The Add tab holds two forms: a memory for the scrapbook, or a plan.
+  let adding: 'memory' | 'plan' = $state('memory');
+  let saved = $state(0);
 
   const standalone = matchMedia('(display-mode: standalone)').matches;
   const read = (k: string) => {
@@ -131,7 +136,7 @@
             partner={$sync.partner}
             weather={{ me: live.me, partner: live.partner }}
             {next}
-            onNext={() => (active = 'add')}
+            onNext={() => ((active = 'add'), (adding = 'plan'))}
           />
         </div>
         {#if active === 'settings'}
@@ -147,8 +152,28 @@
             <QuestionPage {sync} app={$sync} />
           </main>
         {:else if active === 'add'}
-          <main class="sheet scroll">
-            <EventsPage {sync} app={$sync} />
+          <main class="sheet scroll stack">
+            <div class="glass switch" role="group" aria-label={t('phone.tab.add')}>
+              {#each ['memory', 'plan'] as const as k (k)}
+                <button type="button" aria-pressed={adding === k} onclick={() => (adding = k)}>
+                  {t(`phone.add.${k}`)}
+                </button>
+              {/each}
+            </div>
+            {#if adding === 'plan'}
+              <EventsPage {sync} app={$sync} />
+            {:else}
+              <div class="panel">
+                {#key saved}
+                  <EntryForm
+                    {sync}
+                    app={$sync}
+                    onDone={() => (saved += 1)}
+                    onCancel={() => (saved += 1)}
+                  />
+                {/key}
+              </div>
+            {/if}
           </main>
         {:else if active === 'heart' && $sync.partner}
           <main class="sheet">
@@ -166,6 +191,9 @@
               <p class="muted small">{t('home.comingSoon')}</p>
             </div>
           </main>
+        {/if}
+        {#if active === 'glance' && ready}
+          <div class="latest"><LatestMemories {sync} app={$sync} /></div>
         {/if}
         <div class="bottom">
           <IconNav
@@ -218,6 +246,20 @@
     bottom: calc(4 * var(--P) + env(safe-area-inset-bottom));
     left: 50%;
     transform: translateX(-50%);
+  }
+  .switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: calc(3 * var(--P));
+  }
+  .switch [aria-pressed='false'] {
+    opacity: 0.6;
+  }
+  .latest {
+    position: fixed;
+    bottom: calc(var(--hit) + 18 * var(--P) + env(safe-area-inset-bottom));
+    left: var(--space-1);
+    right: var(--space-1);
   }
   .center {
     justify-items: center;

@@ -130,6 +130,8 @@ describe('popupViewModel', () => {
     history: [],
     pendingAnswer: null,
     snapshots: [],
+    scrapbook: [],
+    uploads: [],
   };
 
   it('never carries the session or email', () => {

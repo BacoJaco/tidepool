@@ -16,7 +16,11 @@ import type {
   Profile,
   ProfileInput,
   RealtimeStatus,
+  EntryInput,
+  PhotoBucket,
   PhotoUpload,
+  ScrapbookEntry,
+  ScrapbookPhoto,
   Session,
   Snapshot,
   Space,
@@ -24,6 +28,7 @@ import type {
   Today,
 } from './types.ts';
 import type { Prompt } from './types.ts';
+import { MAX_ENTRY_PHOTOS, MAX_TAGS } from './types.ts';
 
 interface FakeUser {
   id: string;
@@ -62,6 +67,11 @@ export class FakeServer {
   snapshots: (Snapshot & { spaceId: string; clientId: string })[] = [];
   /** The "storage bucket": path → file. */
   files = new Map<string, Blob>();
+  /** Demo mode: the pretend partner adds a scrapbook memory this long after pairing (ms). */
+  demoScrapbookMs: number | null = null;
+  entries: (Omit<ScrapbookEntry, 'photos'> & { spaceId: string; clientId: string | null })[] = [];
+  photos: (ScrapbookPhoto & { spaceId: string })[] = [];
+  scrapbookFiles = new Map<string, Blob>();
   /** Sent-heart times per user, for the 30-per-10-minutes limit. */
   pingTimes = new Map<string, number[]>();
   #subs = new Set<{ spaceId: string; onChange: (t: string) => void }>();
@@ -280,6 +290,7 @@ export class FakeDataSource implements DataSource {
       this.#scheduleDemoHearts(space, partner.id);
       this.#scheduleDemoAnswer(space, partner.id);
       this.#scheduleDemoSnapshot(space, partner.id);
+      this.#scheduleDemoMemory(space, partner.id);
     }, this.server.autoPartnerMs ?? 0);
   }
 
@@ -338,6 +349,45 @@ export class FakeDataSource implements DataSource {
           clientId: this.server.id(),
         });
         this.server.changed(space.id, 'snapshots');
+      });
+    }, after);
+  }
+
+  #scheduleDemoMemory(space: FakeSpace, partnerId: string) {
+    const after = this.server.demoScrapbookMs;
+    const make = this.server.demoPhoto;
+    if (after === null || !make) return;
+    setTimeout(() => {
+      void make().then((blob) => {
+        if (space.status !== 'active') return;
+        const entryId = this.server.id();
+        const photoId = this.server.id();
+        this.server.entries.push({
+          id: entryId,
+          spaceId: space.id,
+          createdBy: partnerId,
+          happenedOn: new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10),
+          title: 'Sunset walk',
+          note: 'The sky did that pink thing again. Next time you are here we are going.',
+          tags: ['visit', 'date-night'],
+          createdAt: new Date().toISOString(),
+          clientId: null,
+        });
+        const base = `${space.id}/${entryId}/${photoId}`;
+        this.server.scrapbookFiles.set(`${base}.jpg`, blob);
+        this.server.scrapbookFiles.set(`${base}_thumb.jpg`, blob);
+        this.server.photos.push({
+          id: photoId,
+          entryId,
+          spaceId: space.id,
+          createdBy: partnerId,
+          storagePath: `${base}.jpg`,
+          thumbPath: `${base}_thumb.jpg`,
+          width: 1152,
+          height: 1536,
+          sort: 0,
+        });
+        this.server.changed(space.id, 'scrapbook_entries');
       });
     }, after);
   }
@@ -580,11 +630,28 @@ export class FakeDataSource implements DataSource {
   /** Signed links become object URLs for the in-memory files. */
   readonly #urls = new Map<string, string>();
 
-  async signSnapshotUrls(paths: readonly string[]): Promise<Result<Record<string, string>>> {
+  async signPhotoUrls(
+    bucket: PhotoBucket,
+    paths: readonly string[],
+  ): Promise<Result<Record<string, string>>> {
     if (!this.#session) return err('auth');
     const space = this.#space();
     const me = this.#session.userId;
     const out: Record<string, string> = {};
+    if (bucket === 'scrapbook') {
+      for (const path of paths) {
+        if (!space || path.split('/')[0] !== space.id) continue;
+        const blob = this.server.scrapbookFiles.get(path);
+        if (!blob) continue;
+        let url = this.#urls.get(`scrapbook:${path}`);
+        if (!url) {
+          url = URL.createObjectURL(blob);
+          this.#urls.set(`scrapbook:${path}`, url);
+        }
+        out[path] = url;
+      }
+      return ok(out);
+    }
     for (const path of paths) {
       const [sid, day, file] = path.split('/');
       const owner = file?.replace(/(_thumb)?\.jpg$/, '') ?? '';
@@ -600,6 +667,142 @@ export class FakeDataSource implements DataSource {
       out[path] = url;
     }
     return ok(out);
+  }
+
+  #entryOut(e: (typeof this.server.entries)[number]): ScrapbookEntry {
+    const { spaceId, clientId, ...rest } = e;
+    void spaceId;
+    void clientId;
+    return {
+      ...rest,
+      photos: this.server.photos
+        .filter((p) => p.entryId === e.id)
+        .sort((a, b) => a.sort - b.sort)
+        .map(({ spaceId: s, ...p }) => (void s, p)),
+    };
+  }
+
+  async listScrapbook(): Promise<Result<ScrapbookEntry[]>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space) return ok([]);
+    return ok(
+      this.server.entries
+        .filter((e) => e.spaceId === space.id)
+        .sort(
+          (a, b) =>
+            b.happenedOn.localeCompare(a.happenedOn) || b.createdAt.localeCompare(a.createdAt),
+        )
+        .map((e) => this.#entryOut(e)),
+    );
+  }
+
+  async saveEntry(
+    spaceId: string,
+    input: EntryInput,
+    opts: { id?: string; clientId?: string },
+  ): Promise<Result<ScrapbookEntry>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.id !== spaceId || space.status !== 'active')
+      return err('forbidden', 'no_space');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.happenedOn)) return err('validation');
+    if (input.title.length > 120 || input.note.length > 5000) return err('validation');
+    if (input.tags.length > MAX_TAGS || input.tags.some((t) => !/^[a-z0-9-]{1,24}$/.test(t)))
+      return err('validation');
+    const values = {
+      happenedOn: input.happenedOn,
+      title: input.title.trim(),
+      note: input.note.trim(),
+      tags: [...input.tags],
+    };
+    if (opts.id) {
+      const e = this.server.entries.find((x) => x.id === opts.id && x.spaceId === spaceId);
+      if (!e) return err('forbidden');
+      Object.assign(e, values);
+      this.server.changed(spaceId, 'scrapbook_entries');
+      return ok(this.#entryOut(e));
+    }
+    const dup = opts.clientId
+      ? this.server.entries.find((x) => x.spaceId === spaceId && x.clientId === opts.clientId)
+      : undefined;
+    if (dup) return ok(this.#entryOut(dup));
+    const e = {
+      id: this.server.id(),
+      spaceId,
+      createdBy: this.#session.userId,
+      createdAt: new Date().toISOString(),
+      clientId: opts.clientId ?? null,
+      ...values,
+    };
+    this.server.entries.push(e);
+    this.server.changed(spaceId, 'scrapbook_entries');
+    return ok(this.#entryOut(e));
+  }
+
+  async deleteEntry(entry: ScrapbookEntry): Promise<Result<void>> {
+    const space = this.#space();
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    const gone = this.server.photos.filter((p) => p.entryId === entry.id);
+    for (const p of gone) {
+      this.server.scrapbookFiles.delete(p.storagePath);
+      this.server.scrapbookFiles.delete(p.thumbPath);
+    }
+    this.server.photos = this.server.photos.filter((p) => p.entryId !== entry.id);
+    this.server.entries = this.server.entries.filter(
+      (e) => !(e.id === entry.id && e.spaceId === space.id),
+    );
+    this.server.changed(space.id, 'scrapbook_entries');
+    return ok(undefined);
+  }
+
+  async addEntryPhoto(
+    spaceId: string,
+    entryId: string,
+    photoId: string,
+    photo: PhotoUpload,
+    sort: number,
+  ): Promise<Result<ScrapbookPhoto>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.id !== spaceId || space.status !== 'active')
+      return err('forbidden', 'no_space');
+    if (!this.server.entries.some((e) => e.id === entryId && e.spaceId === spaceId))
+      return err('forbidden');
+    const existing = this.server.photos.find((p) => p.id === photoId);
+    if (existing) {
+      const { spaceId: s, ...p } = existing;
+      void s;
+      return ok(p);
+    }
+    if (this.server.photos.filter((p) => p.entryId === entryId).length >= MAX_ENTRY_PHOTOS)
+      return err('validation');
+    const base = `${spaceId}/${entryId}/${photoId}`;
+    this.server.scrapbookFiles.set(`${base}.jpg`, photo.full);
+    this.server.scrapbookFiles.set(`${base}_thumb.jpg`, photo.thumb);
+    const p: ScrapbookPhoto = {
+      id: photoId,
+      entryId,
+      createdBy: this.#session.userId,
+      storagePath: `${base}.jpg`,
+      thumbPath: `${base}_thumb.jpg`,
+      width: photo.width,
+      height: photo.height,
+      sort,
+    };
+    this.server.photos.push({ ...p, spaceId });
+    this.server.changed(spaceId, 'scrapbook_photos');
+    return ok(p);
+  }
+
+  async deleteEntryPhoto(photo: ScrapbookPhoto): Promise<Result<void>> {
+    const space = this.#space();
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    this.server.photos = this.server.photos.filter((p) => p.id !== photo.id);
+    this.server.scrapbookFiles.delete(photo.storagePath);
+    this.server.scrapbookFiles.delete(photo.thumbPath);
+    this.server.changed(space.id, 'scrapbook_photos');
+    return ok(undefined);
   }
 
   async setHomeTimezone(tz: string): Promise<Result<void>> {

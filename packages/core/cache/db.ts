@@ -3,6 +3,7 @@ import type {
   HistoryDay,
   Ping,
   Profile,
+  ScrapbookEntry,
   Snapshot,
   Space,
   SpaceEvent,
@@ -30,6 +31,7 @@ export interface SyncSnapshot {
   readonly snapshots?: readonly Snapshot[];
   /** The last day your partner's snapshot was announced. */
   readonly snapSeenDay?: string | null;
+  readonly scrapbook?: readonly ScrapbookEntry[];
 }
 
 /** What SyncService needs from the cache. Lets tests use an in-memory version. */
