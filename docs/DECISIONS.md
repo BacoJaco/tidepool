@@ -224,3 +224,9 @@ Format: context → decision → consequences. Newest last.
 - **Context:** §9.3/§14.3 describe an `export-data` Edge Function returning a ZIP. On the free plan a function has tight memory and time limits, and up to 1 GB of photos won't fit through it.
 - **Decision:** the app builds the ZIP itself from the same reads it already makes (row rules decide what's included) plus the original photos through signed links. A small store-only ZIP writer (`packages/core/export/zip.ts`) avoids a dependency. The desktop saves through a native Save dialog (`tauri-plugin-dialog`, with `tauri-plugin-fs` writing only to the chosen path); the phone uses the share sheet where it takes files, otherwise a download.
 - **Consequences:** no new server code or secrets. History follows the app's two-year read limit; hearts are left out.
+
+## ADR-043: Weekly encrypted backups as workflow artifacts
+
+- **Context:** free Supabase projects have no automatic backups (§15). The repository is public, so workflow artifacts can be downloaded by any signed-in GitHub user.
+- **Decision:** `backup.yml` runs every Monday (and on demand): `supabase db dump` for roles, schema and data (the steps from Supabase's migration guide), plus every photo through the Storage REST API (`scripts/storage-backup.mjs`). The bundle is encrypted with GPG (AES-256) using the `BACKUP_PASSPHRASE` secret and kept 90 days. Without the secrets the workflow skips with a warning. CI runs the same dump commands and a photo backup/restore round trip against the local stack.
+- **Consequences:** the passphrase is the only thing protecting a backup; it lives in the owner's password manager. Restore steps are in the README.
