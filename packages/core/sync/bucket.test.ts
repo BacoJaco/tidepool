@@ -185,4 +185,13 @@ describe('bucket list', () => {
     expect(s.bucket.map((b) => b.title)).toEqual(['Train idea']);
     expect(server.bucket.length).toBe(1);
   });
+
+  it('forgets this phone’s push subscription on sign-out', async () => {
+    const { fish, server } = await pair();
+    const sub = { endpoint: 'https://push.example.test/1', p256dh: 'k', auth: 'a', userAgent: 'x' };
+    expect((await fish.sync.savePushSubscription(sub)).ok).toBe(true);
+    expect(server.pushSubs.length).toBe(1);
+    await fish.sync.signOut();
+    expect(server.pushSubs.length).toBe(0);
+  });
 });

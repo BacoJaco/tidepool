@@ -189,3 +189,18 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** each item stores a floating-point `sort`. Moving an item sets it to the midpoint of its new neighbours; the list is renumbered only when two values get too close to split.
 - **Consequences:** a move is one row update, so two people reordering different items rarely conflict. If both move items at the same moment, the last write wins and both screens settle on the server's order after the next refresh.
+
+## ADR-037: Web Push without a library
+
+- **Decision:** the notify function encrypts and signs pushes itself with WebCrypto (RFC 8291 and RFC 8292), about 200 lines, tested against the RFC's example message and by decrypting fresh messages.
+- **Consequences:** no third-party push library in the server, no Node compatibility layer in Deno, and nothing to keep up to date. Only one record per message, which is plenty for our short JSON.
+
+## ADR-038: The database calls the notify function itself
+
+- **Decision:** triggers call `private.post_notify`, which sends `{kind, ids}` with `pg_net` to the notify function using a shared secret stored in `private.settings`, instead of dashboard-configured database webhooks. The function skips Supabase's user-token check and checks the secret instead.
+- **Consequences:** the setup is in migrations and tested in pgTAP; each project only needs two settings rows. Without them nothing is sent, which keeps local development quiet. Failures to post are logged and never undo the write.
+
+## ADR-039: A new phone version waits for "Reload"
+
+- **Decision:** the service worker doesn't take over by itself. The app shows "A new version of Tidepool is ready" with a Reload button.
+- **Consequences:** an upload or a half-written answer is never interrupted by an update; until Reload, the old version keeps working.

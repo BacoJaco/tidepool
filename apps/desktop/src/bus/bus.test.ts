@@ -105,6 +105,12 @@ describe('parseRequest', () => {
       parseRequest({ t: 'question:draftSet', day: '2026-12-11', body: 'hm', requestId: '2' }),
     ).toEqual({ t: 'question:draftSet', day: '2026-12-11', body: 'hm', requestId: '2' });
     expect(parseRequest({ t: 'question:draftGet', day: '../etc', requestId: '1' })).toBeNull();
+    expect(parseRequest({ t: 'notify:pause', until: 'hour', requestId: '3' })).toEqual({
+      t: 'notify:pause',
+      until: 'hour',
+      requestId: '3',
+    });
+    expect(parseRequest({ t: 'notify:pause', until: 'forever', requestId: '3' })).toBeNull();
     expect(
       parseRequest({ t: 'question:draftSet', day: '2026-12-11', body: 7, requestId: '1' }),
     ).toBeNull();
@@ -149,8 +155,22 @@ describe('popupViewModel', () => {
       question: null,
       snap: null,
       idea: null,
+      paused: false,
     });
     expect(JSON.stringify(vm)).not.toContain('secret@example.com');
+  });
+
+  it('says when notifications are paused', () => {
+    const now = new Date('2026-12-14T20:00:00Z');
+    const pausedMe = { ...me, notifyPrefs: { pausedUntil: '2026-12-14T21:00:00Z' } } as Profile;
+    const extras = { now, weather: { me: null, partner: null } };
+    expect(popupViewModel({ ...base, me: pausedMe }, extras).paused).toBe(true);
+    expect(
+      popupViewModel(
+        { ...base, me: pausedMe },
+        { ...extras, now: new Date('2026-12-14T22:00:00Z') },
+      ).paused,
+    ).toBe(false);
   });
 
   it('shows the picked bucket-list idea only while it is open', () => {

@@ -25,6 +25,8 @@ No analytics, tracking, ads or third-party SDKs. All tables live in one Supabase
 | Rate-limit counters                             | Abuse prevention    | `private.rate_limits`                                       | Server only                       | Old windows pruned on use; account deletion  |
 | Pending file deletions (paths only)             | Storage cleanup     | `private.storage_deletions`                                 | Server only                       | When the cleanup job runs                    |
 
+Phone notifications go through your phone's push service (Apple, Google or Mozilla). Messages are encrypted for your phone and say only what kind of thing happened ("🐢 is thinking of you"), never answers, notes, titles or photos.
+
 Sent to a third party: the rounded coordinates (no name, account or other data) go to Open-Meteo to fetch current weather, about every 30 minutes while the app runs. City search sends the typed text to Open-Meteo geocoding.
 
 On your device: a copy of recent data for offline use, and downloaded snapshot and scrapbook photos so they open without downloading again. Both are cleared when you sign out or another account signs in.

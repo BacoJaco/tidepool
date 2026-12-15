@@ -25,6 +25,7 @@
   import { backend } from './backend.ts';
   import InstallGuide from './InstallGuide.svelte';
   import NewPassword from './NewPassword.svelte';
+  import { Pwa } from './pwa.svelte.ts';
 
   const { sync, fake, weather } = backend;
   const live = new LiveWeather(weather);
@@ -49,7 +50,21 @@
 
   const tabs = ['snap', 'heart', 'question', 'add', 'glance', 'settings'] as const;
   type Tab = (typeof tabs)[number];
-  let active: Tab = $state('glance');
+  const isTab = (x: string | null): x is Tab => tabs.includes(x as Tab);
+  // A tapped notification opens the app at ?tab=… (or tells an open app which tab to show).
+  const startTab = new URLSearchParams(location.search).get('tab');
+  let active: Tab = $state(isTab(startTab) ? startTab : 'glance');
+  const pwa = new Pwa(
+    () => sync,
+    (tab) => {
+      if (isTab(tab)) active = tab;
+    },
+  );
+  let pushError = $state('');
+  async function enablePush() {
+    pushError = '';
+    if (!(await pwa.enable()) && pwa.push === 'off') pushError = t('notify.push.failed');
+  }
   // The Add tab holds two forms: a memory for the scrapbook, or a plan.
   let adding: 'memory' | 'idea' | 'plan' = $state('memory');
   let saved = $state(0);
@@ -86,6 +101,7 @@
     document.addEventListener('visibilitychange', onResume);
     window.addEventListener('online', onResume);
     void sync.start();
+    void pwa.start();
     const offHearts = sync.onHearts(() => (heartsIn += 1));
     const tick = setInterval(() => (now = new Date()), 60_000);
     return () => {
@@ -105,7 +121,31 @@
     settings: 'settings',
   };
   const ready = $derived($sync.status === 'ready' && !!$sync.me && installSeen);
+  // Once signed in, keep this person's push subscription fresh (never prompts).
+  const signedInAs = $derived($sync.status === 'ready' ? ($sync.session?.userId ?? null) : null);
+  $effect(() => {
+    if (signedInAs) void pwa.resume();
+  });
 </script>
+
+{#snippet pushControl()}
+  <div class="stack push">
+    {#if pwa.push === 'on'}
+      <div class="row">
+        <p class="small grow">{t('notify.push.on')}</p>
+        <button type="button" onclick={() => pwa.disable()}>{t('notify.push.disable')}</button>
+      </div>
+    {:else if pwa.push === 'off'}
+      <p class="small">{t('notify.push.off')}</p>
+      <button type="button" class="primary" onclick={enablePush}>{t('notify.push.enable')}</button>
+    {:else}
+      <p class="small muted">
+        {t(`notify.push.${pwa.push === 'install-first' ? 'installFirst' : pwa.push}`)}
+      </p>
+    {/if}
+    {#if pushError}<p class="error" role="alert">{pushError}</p>{/if}
+  </div>
+{/snippet}
 
 <Look me={$sync.me} partner={$sync.partner} />
 
@@ -121,6 +161,14 @@
 </div>
 
 <div class="layer">
+  {#if pwa.updateReady}
+    <div class="glass update" role="status">
+      <p class="small">{t('app.update')}</p>
+      <button type="button" class="primary" onclick={() => pwa.applyUpdate()}>
+        {t('app.reload')}
+      </button>
+    </div>
+  {/if}
   {#if resetting && $sync.status === 'ready'}
     <NewPassword {sync} onDone={finishReset} />
   {:else}
@@ -142,7 +190,14 @@
         </div>
         {#if active === 'settings'}
           <main class="sheet scroll">
-            <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
+            <SettingsPage
+              {sync}
+              app={$sync}
+              version={__APP_VERSION__}
+              notifications
+              notifyChannel="phone"
+              {pushControl}
+            />
           </main>
         {:else if active === 'snap' && $sync.partner}
           <main class="sheet scroll">
@@ -263,6 +318,29 @@
     bottom: calc(var(--hit) + 18 * var(--P) + env(safe-area-inset-bottom));
     left: var(--space-1);
     right: var(--space-1);
+  }
+  .update {
+    position: fixed;
+    z-index: 10;
+    top: calc(40 * var(--P) + env(safe-area-inset-top));
+    left: var(--space-1);
+    right: var(--space-1);
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .update p,
+  .push p {
+    margin: 0;
+  }
+  .update p,
+  .grow {
+    flex: 1;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
   }
   .center {
     justify-items: center;

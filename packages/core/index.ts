@@ -32,6 +32,9 @@ export {
   parseNotifyPrefs,
   parseQuietHours,
   inQuietHours,
+  isPaused,
+  nextLocalTime,
+  pauseUntil,
 } from './profile/prefs.ts';
 export { DEFAULT_THEME, parseTheme } from './profile/theme.ts';
 export { detectTimezone, listTimezones, isValidTimezone } from './time/timezone.ts';

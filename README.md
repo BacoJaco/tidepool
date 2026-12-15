@@ -94,11 +94,29 @@ Done by a human as phases land. Each step gets full instructions here when its p
       ```
    3. Dashboard → Authentication → Sign In / Providers → Email: keep "Confirm email" on; set minimum password length to 10.
    4. Dashboard → Project Settings → Data API: exposed schemas should be only `public` and `graphql_public` (never `private`).
-2. VAPID keys, Edge Function secrets, DB webhooks → `notify` (phase 9)
+2. Phone notifications:
+   1. Make the keys (prints three lines; keep them in a password manager, not in a file):
+      ```powershell
+      node scripts/vapid-keys.mjs
+      ```
+   2. Give the server its secrets and deploy the functions (use your own email for the subject):
+      ```powershell
+      pnpm exec supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... NOTIFY_SECRET=... VAPID_SUBJECT=mailto:you@example.com
+      pnpm exec supabase functions deploy notify
+      pnpm exec supabase functions deploy delete-account
+      ```
+   3. Tell the database where to send events. Dashboard → SQL Editor, with your project ref and the same `NOTIFY_SECRET`:
+      ```sql
+      insert into private.settings values
+        ('notify_url', 'https://YOUR_PROJECT_REF.supabase.co/functions/v1/notify'),
+        ('notify_secret', 'THE_NOTIFY_SECRET');
+      ```
+   4. Put `VITE_VAPID_PUBLIC_KEY=...` (the public key only) in the phone app's build environment.
+   5. The daily reminder runs every 5 minutes through `pg_cron` (scheduled by the migration). Check Dashboard → Integrations → Cron shows `tidepool-nudges`.
 3. Deploy PWA to Cloudflare Pages; add URL to Supabase Auth redirect URLs (phase 6)
 4. Backup workflow secrets (phase 11)
 5. Build installer, install on both PCs, pair (phase 11)
-6. Phones: open PWA, Add to Home Screen, sign in, enable notifications (phase 6/9)
+6. Phones: open the PWA, Add to Home Screen, open it from the home screen, sign in, then Settings → Notifications → Turn on notifications
 
 ## Unsigned builds
 

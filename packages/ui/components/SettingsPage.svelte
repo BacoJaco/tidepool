@@ -16,6 +16,8 @@
     extra,
     extraLabel = '',
     notifications = false,
+    notifyChannel = 'desktop',
+    pushControl,
   }: {
     sync: SyncService;
     app: SyncState;
@@ -23,8 +25,12 @@
     /** An app-specific section (the desktop's "This PC"). */
     extra?: Snippet | undefined;
     extraLabel?: string;
-    /** Show heart notification choices (only the desktop app notifies so far). */
+    /** Show notification choices. */
     notifications?: boolean;
+    /** Which switches to show: desktop toasts or phone push. */
+    notifyChannel?: 'desktop' | 'phone';
+    /** The phone's "Turn on notifications" control. */
+    pushControl?: Snippet | undefined;
   } = $props();
 
   type SectionId = 'profile' | 'character' | 'notify' | 'extra' | 'account' | 'about';
@@ -104,7 +110,7 @@
     {:else if current === 'character'}
       <Card><CharacterSettings {sync} {app} /></Card>
     {:else if current === 'notify'}
-      <Card><NotifySettings {sync} {app} /></Card>
+      <Card><NotifySettings {sync} {app} channel={notifyChannel} {pushControl} /></Card>
     {:else if current === 'extra'}
       {@render extra?.()}
     {:else if current === 'account'}

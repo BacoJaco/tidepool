@@ -29,7 +29,7 @@ import type {
 } from './types.ts';
 import type { Prompt } from './types.ts';
 import { BUCKET_CATEGORIES, MAX_BUCKET_TITLE, MAX_ENTRY_PHOTOS, MAX_TAGS } from './types.ts';
-import type { BucketInput, BucketItem, BucketPatch } from './types.ts';
+import type { BucketInput, BucketItem, BucketPatch, PushSubscriptionInput } from './types.ts';
 
 interface FakeUser {
   id: string;
@@ -74,6 +74,7 @@ export class FakeServer {
   photos: (ScrapbookPhoto & { spaceId: string })[] = [];
   scrapbookFiles = new Map<string, Blob>();
   bucket: (BucketItem & { spaceId: string })[] = [];
+  pushSubs: (PushSubscriptionInput & { userId: string })[] = [];
   /** Sent-heart times per user, for the 30-per-10-minutes limit. */
   pingTimes = new Map<string, number[]>();
   #subs = new Set<{ spaceId: string; onChange: (t: string) => void }>();
@@ -1026,6 +1027,28 @@ export class FakeDataSource implements DataSource {
     if (!space || space.status !== 'active') return err('forbidden', 'no_space');
     this.server.bucket = this.server.bucket.filter((b) => !(b.id === id && b.spaceId === space.id));
     this.server.changed(space.id, 'bucket_items');
+    return ok(undefined);
+  }
+
+  async savePushSubscription(sub: PushSubscriptionInput): Promise<Result<void>> {
+    if (!this.#session) return err('auth');
+    if (!sub.endpoint.startsWith('https://')) return err('validation');
+    const other = this.server.pushSubs.find((s) => s.endpoint === sub.endpoint);
+    // Like row-level security: another person's subscription can't be taken over.
+    if (other && other.userId !== this.#session.userId) return err('forbidden');
+    this.server.pushSubs = [
+      ...this.server.pushSubs.filter((s) => s.endpoint !== sub.endpoint),
+      { ...sub, userId: this.#session.userId },
+    ];
+    return ok(undefined);
+  }
+
+  async deletePushSubscription(endpoint: string): Promise<Result<void>> {
+    if (!this.#session) return err('auth');
+    const me = this.#session.userId;
+    this.server.pushSubs = this.server.pushSubs.filter(
+      (s) => !(s.endpoint === endpoint && s.userId === me),
+    );
     return ok(undefined);
   }
 

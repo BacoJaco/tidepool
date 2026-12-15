@@ -249,6 +249,14 @@ export interface PendingBucketItem {
   readonly category: BucketCategory;
 }
 
+/** A phone's Web Push subscription (from PushSubscription.toJSON()). */
+export interface PushSubscriptionInput {
+  readonly endpoint: string;
+  readonly p256dh: string;
+  readonly auth: string;
+  readonly userAgent: string;
+}
+
 export interface DataSource {
   // Auth
   getSession(): Promise<Session | null>;
@@ -346,6 +354,11 @@ export interface DataSource {
   ): Promise<Result<BucketItem>>;
   updateBucketItem(id: string, patch: BucketPatch): Promise<Result<BucketItem>>;
   deleteBucketItem(id: string): Promise<Result<void>>;
+
+  // Phone push. Each person sees and manages only their own subscriptions.
+  /** Saves (or refreshes) this phone's subscription for the signed-in person. */
+  savePushSubscription(sub: PushSubscriptionInput): Promise<Result<void>>;
+  deletePushSubscription(endpoint: string): Promise<Result<void>>;
 
   /**
    * Change signals for a space. Each call of `onChange` means "something in `table` changed;

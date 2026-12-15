@@ -9,6 +9,9 @@ import {
   DEFAULT_QUIET,
   HeartBurst,
   inQuietHours,
+  isPaused,
+  nextLocalTime,
+  pauseUntil,
   t,
   type Profile,
   type SyncService,
@@ -143,6 +146,21 @@ export async function startShell(sync: SyncService): Promise<Shell> {
         ideaId = pickIdea((state ?? sync.state).bucket, ideaId)?.id ?? null;
         void server.push({ t: 'vm:update', vm: vm() });
         return { ok: true, data: null };
+      case 'notify:pause': {
+        const me = sync.state.me;
+        const kind = req.until === 'off' ? null : req.until;
+        const res = await sync.saveNotify({
+          prefs: {
+            pausedUntil: pauseUntil(
+              kind,
+              me?.quietHours ?? DEFAULT_QUIET,
+              me?.timezone ?? 'UTC',
+              new Date(),
+            ),
+          },
+        });
+        return res.ok ? { ok: true, data: null } : { ok: false, error: 'failed' };
+      }
       case 'window:openMain':
         await invoke('open_main', { route: req.route ?? null });
         return { ok: true, data: null };
@@ -172,13 +190,22 @@ export async function startShell(sync: SyncService): Promise<Shell> {
     refreshTray();
   });
 
-  // Incoming hearts: tray animation (unless turned off), and outside quiet hours a toast and a
+  /** Quiet hours or a pause: no toasts and no chime (the tray still shows what's new). */
+  const silent = () => {
+    const me = sync.state.me;
+    const now = new Date();
+    return (
+      inQuietHours(me?.quietHours ?? DEFAULT_QUIET, now, me?.timezone ?? 'UTC') ||
+      isPaused({ ...DEFAULT_NOTIFY, ...me?.notifyPrefs }, now)
+    );
+  };
+
+  // Incoming hearts: tray animation (unless turned off), and unless silent a toast and a
   // chime. A flurry within a minute becomes one "sent 5 hearts" toast.
   const burst = new HeartBurst((total, first) => {
     const me = sync.state.me;
     const prefs = { ...DEFAULT_NOTIFY, ...me?.notifyPrefs };
-    const quiet = inQuietHours(me?.quietHours ?? DEFAULT_QUIET, new Date(), me?.timezone ?? 'UTC');
-    if (quiet) return;
+    if (silent()) return;
     if (prefs.heartToast) {
       try {
         sendNotification({
@@ -194,8 +221,7 @@ export async function startShell(sync: SyncService): Promise<Shell> {
   const offAnswers = sync.onPartnerAnswered(({ from, yourTurn }) => {
     const me = sync.state.me;
     const prefs = { ...DEFAULT_NOTIFY, ...me?.notifyPrefs };
-    if (!prefs.answerToast) return;
-    if (inQuietHours(me?.quietHours ?? DEFAULT_QUIET, new Date(), me?.timezone ?? 'UTC')) return;
+    if (!prefs.answerToast || silent()) return;
     try {
       sendNotification({ title: t('app.name'), body: answerToastText(from, yourTurn) });
     } catch {
@@ -205,8 +231,7 @@ export async function startShell(sync: SyncService): Promise<Shell> {
   const offSnaps = sync.onPartnerSnapped((from) => {
     const me = sync.state.me;
     const prefs = { ...DEFAULT_NOTIFY, ...me?.notifyPrefs };
-    if (!prefs.snapToast) return;
-    if (inQuietHours(me?.quietHours ?? DEFAULT_QUIET, new Date(), me?.timezone ?? 'UTC')) return;
+    if (!prefs.snapToast || silent()) return;
     try {
       sendNotification({ title: t('app.name'), body: snapToastText(from) });
     } catch {
@@ -224,6 +249,25 @@ export async function startShell(sync: SyncService): Promise<Shell> {
     if (typeof e.payload === 'string') location.hash = routeHash(e.payload);
   });
 
+  // The daily reminder: once a day at the chosen local time, if today's question is unanswered.
+  let nudgedDay: string | null = null;
+  const maybeNudge = (now: Date) => {
+    const s = sync.state;
+    const me = s.me;
+    const prefs = { ...DEFAULT_NOTIFY, ...me?.notifyPrefs };
+    if (!me || !prefs.nudgeAt || !s.today || s.today.myAnswer || s.pendingAnswer) return;
+    if (nudgedDay === s.today.day || silent()) return;
+    // Due when the next occurrence of the time is a day away, i.e. it just passed (≤ 5 min).
+    const next = nextLocalTime(prefs.nudgeAt, me.timezone, now).getTime() - now.getTime();
+    if (next < 86_400_000 - 5 * 60_000) return;
+    nudgedDay = s.today.day;
+    try {
+      sendNotification({ title: t('app.name'), body: t('notify.nudgeToast') });
+    } catch {
+      /* notifications unavailable */
+    }
+  };
+
   // A long gap between ticks means the PC slept: refresh everything once it wakes.
   let lastTick = Date.now();
   const timer = setInterval(() => {
@@ -231,6 +275,7 @@ export async function startShell(sync: SyncService): Promise<Shell> {
     if (now - lastTick > 90_000) void sync.resume();
     lastTick = now;
     refreshTray();
+    maybeNudge(new Date(now));
   }, 30_000);
 
   return {
