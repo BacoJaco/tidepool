@@ -404,6 +404,15 @@ export const en = {
   'settings.fishBallOff': 'Off',
   'settings.version': 'Version {version}',
   'settings.licenses': 'Open-source licenses',
+  'export.title': 'Your data',
+  'export.hint':
+    'Download a ZIP with everything you can see in Tidepool: answers, memories, the bucket list, plans and the original photos.',
+  'export.button': 'Download my data',
+  'export.gathering': 'Gathering everything…',
+  'export.photos': 'Packing photos: {done} of {total}',
+  'export.saving': 'Saving…',
+  'export.done': 'Saved.',
+  'export.saveFailed': 'Couldn’t save the file. Try again, or pick another folder.',
   'settings.licensesFailed': 'Couldn’t load the list. Try again after restarting Tidepool.',
 
   'phone.tab.snap': 'Snap',

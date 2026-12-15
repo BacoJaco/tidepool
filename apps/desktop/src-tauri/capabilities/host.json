@@ -17,6 +17,8 @@
     "autostart:allow-is-enabled",
     "notification:allow-notify",
     "notification:allow-is-permission-granted",
-    "notification:allow-request-permission"
+    "notification:allow-request-permission",
+    "dialog:allow-save",
+    "fs:allow-write-file"
   ]
 }

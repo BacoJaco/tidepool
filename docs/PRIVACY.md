@@ -32,3 +32,7 @@ Sent to a third party: the rounded coordinates (no name, account or other data) 
 On your device: a copy of recent data for offline use, and downloaded snapshot and scrapbook photos so they open without downloading again. Both are cleared when you sign out or another account signs in.
 
 Not stored: location history, "last online", read receipts, typing status, device identifiers, analytics events.
+
+## Your copy
+
+Settings → Account → **Download my data** saves a ZIP with everything you can see: both profiles, the space, daily questions and answers (up to two years), snapshots, scrapbook memories, the bucket list and plans as `data.json`, plus the original photos. It's built on your device from what the server already lets you read, so it never contains more than the app shows you, and it isn't uploaded anywhere. Hearts aren't included (they only last a day).

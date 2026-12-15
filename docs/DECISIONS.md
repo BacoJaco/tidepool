@@ -218,3 +218,9 @@ Format: context → decision → consequences. Newest last.
 - **Context:** §14.6 asks for notices via `license-checker` and `cargo-about`. Vite bundles some dev dependencies (Svelte) and leaves out unused ones, so a dependency list doesn't match what ships.
 - **Decision:** a small Vite plugin records the npm packages inside each production build; `scripts/notices.mjs` adds the Windows crates from `cargo metadata` (normal dependencies only) and the fonts, prints each license text once, and fails on GPL/LGPL/AGPL-only or unlicensed items. No extra tools to install. CI checks the file is current. Settings → About loads it on demand; the phone doesn't precache it.
 - **Consequences:** after changing dependencies, run `pnpm build && node scripts/notices.mjs` and commit the result.
+
+## ADR-042: The data export is built on the device
+
+- **Context:** §9.3/§14.3 describe an `export-data` Edge Function returning a ZIP. On the free plan a function has tight memory and time limits, and up to 1 GB of photos won't fit through it.
+- **Decision:** the app builds the ZIP itself from the same reads it already makes (row rules decide what's included) plus the original photos through signed links. A small store-only ZIP writer (`packages/core/export/zip.ts`) avoids a dependency. The desktop saves through a native Save dialog (`tauri-plugin-dialog`, with `tauri-plugin-fs` writing only to the chosen path); the phone uses the share sheet where it takes files, otherwise a download.
+- **Consequences:** no new server code or secrets. History follows the app's two-year read limit; hearts are left out.

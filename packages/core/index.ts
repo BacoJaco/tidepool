@@ -37,6 +37,7 @@ export {
   pauseUntil,
 } from './profile/prefs.ts';
 export { DEFAULT_THEME, parseTheme, type UiMode } from './profile/theme.ts';
+export type { ExportProgress } from './export/export.ts';
 export {
   ACCESSORIES,
   isAccessoryId,

@@ -6,7 +6,9 @@
   import Card from './Card.svelte';
   import CharacterSettings from './CharacterSettings.svelte';
   import Icon from './Icon.svelte';
+  import ExportData from './ExportData.svelte';
   import LookSettings from './LookSettings.svelte';
+  import type { SaveFile } from '../data/save-file.ts';
   import Notices from './Notices.svelte';
   import NotifySettings from './NotifySettings.svelte';
   import ProfileForm from './ProfileForm.svelte';
@@ -20,6 +22,7 @@
     notifications = false,
     notifyChannel = 'desktop',
     pushControl,
+    saveFile,
   }: {
     sync: SyncService;
     app: SyncState;
@@ -33,6 +36,8 @@
     notifyChannel?: 'desktop' | 'phone';
     /** The phone's "Turn on notifications" control. */
     pushControl?: Snippet | undefined;
+    /** How to save the data export; the browser's download by default. */
+    saveFile?: SaveFile | undefined;
   } = $props();
 
   type SectionId = 'profile' | 'look' | 'character' | 'notify' | 'extra' | 'account' | 'about';
@@ -119,7 +124,12 @@
     {:else if current === 'extra'}
       {@render extra?.()}
     {:else if current === 'account'}
-      <Card><div class="stack groups"><AccountSettings {sync} {app} /></div></Card>
+      <Card>
+        <div class="stack groups">
+          <ExportData {sync} {...saveFile ? { saveFile } : {}} />
+          <AccountSettings {sync} {app} />
+        </div>
+      </Card>
     {:else}
       <Card>
         <section class="stack small" aria-labelledby="about-h">
