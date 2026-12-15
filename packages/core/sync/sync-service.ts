@@ -10,10 +10,12 @@ import type {
   ProfileInput,
   RealtimeStatus,
   Session,
+  Snapshot,
   Space,
   SpaceEvent,
   Today,
 } from '../datasource/types.ts';
+import { PhotoError, preparePhoto, type PhotoCodec } from '../images/photo.ts';
 import { err, ok, type AppError, type Result } from '../errors/index.ts';
 import { DEFAULT_THEME, type ProfileTheme } from '../profile/theme.ts';
 import {
@@ -53,6 +55,8 @@ export interface SyncState {
   readonly history: readonly HistoryDay[];
   /** An answer written offline: "Will send when online". */
   readonly pendingAnswer: { readonly day: string; readonly body: string } | null;
+  /** Every snapshot you may see (yours, and your partner's from days you both snapped). */
+  readonly snapshots: readonly Snapshot[];
 }
 
 /** Your partner answered today's question (announced once per day). */
@@ -88,6 +92,8 @@ export interface SyncOptions {
   safetyIntervalMs?: number;
   outbox?: Outbox;
   now?: () => Date;
+  /** Photo decoding/encoding; tests pass a fake. */
+  photoCodec?: PhotoCodec;
 }
 
 const INITIAL: SyncState = {
@@ -105,7 +111,11 @@ const INITIAL: SyncState = {
   today: null,
   history: [],
   pendingAnswer: null,
+  snapshots: [],
 };
+
+/** Signed links last an hour; reuse them for 50 minutes. */
+const URL_TTL_MS = 50 * 60_000;
 
 const DAY_MS = 86_400_000;
 
@@ -121,6 +131,10 @@ export class SyncService {
   #heartsSeenAt: string | null = null;
   readonly #answerListeners = new Set<(a: PartnerAnswered) => void>();
   #answerSeenDay: string | null = null;
+  readonly #snapListeners = new Set<(from: Profile | null) => void>();
+  #snapSeenDay: string | null = null;
+  readonly #urls = new Map<string, { url: string; at: number }>();
+  readonly #photoCodec: PhotoCodec | undefined;
   #rolloverTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #debounceMs: number;
   readonly #safetyIntervalMs: number;
@@ -144,6 +158,7 @@ export class SyncService {
     this.#safetyIntervalMs = opts.safetyIntervalMs ?? 10 * 60_000;
     this.#outbox = opts.outbox;
     this.#now = opts.now ?? (() => new Date());
+    this.#photoCodec = opts.photoCodec;
   }
 
   get state(): SyncState {
@@ -166,6 +181,12 @@ export class SyncService {
   onPartnerAnswered(run: (a: PartnerAnswered) => void): () => void {
     this.#answerListeners.add(run);
     return () => this.#answerListeners.delete(run);
+  }
+
+  /** Called when your partner sends today's snapshot (once per day, never replayed). */
+  onPartnerSnapped(run: (from: Profile | null) => void): () => void {
+    this.#snapListeners.add(run);
+    return () => this.#snapListeners.delete(run);
   }
 
   async start(): Promise<void> {
@@ -289,6 +310,48 @@ export class SyncService {
     return ok({ pending: true, answer: null });
   }
 
+  /**
+   * Send today's snapshot: resize, strip metadata, upload. Not queued offline (a photo is large
+   * and belongs to the moment); the caller shows the error and can try again.
+   */
+  async sendSnapshot(file: Blob): Promise<Result<Snapshot>> {
+    const space = this.#state.space;
+    const today = this.#state.today;
+    if (!space || space.status !== 'active' || !today) return err('forbidden', 'no_space');
+    if (today.mySnapshot) return err('conflict', 'already_snapped');
+    let photo;
+    try {
+      photo = await preparePhoto(file, this.#photoCodec);
+    } catch (e) {
+      const problem = e instanceof PhotoError ? e.problem : 'unsupported';
+      return err('validation', problem === 'too_big' ? 'photo_too_big' : 'photo_unsupported');
+    }
+    return this.#thenRefresh(
+      this.ds.uploadSnapshot(space.id, today.day, photo, crypto.randomUUID()),
+    );
+  }
+
+  /** Links for snapshot files, reused while fresh. Paths you may not see are left out. */
+  async photoUrls(paths: readonly string[]): Promise<Record<string, string>> {
+    const now = this.#now().getTime();
+    const out: Record<string, string> = {};
+    const missing: string[] = [];
+    for (const p of new Set(paths)) {
+      const hit = this.#urls.get(p);
+      if (hit && now - hit.at < URL_TTL_MS) out[p] = hit.url;
+      else missing.push(p);
+    }
+    if (missing.length) {
+      const res = await this.ds.signSnapshotUrls(missing);
+      if (res.ok)
+        for (const [p, url] of Object.entries(res.value)) {
+          this.#urls.set(p, { url, at: now });
+          out[p] = url;
+        }
+    }
+    return out;
+  }
+
   /** The unsent draft for a day (kept in the cache, so a closed popup never loses text). */
   async getDraft(day: string): Promise<string> {
     const v = await this.cache.getValue(`draft:${day}`).catch(() => '');
@@ -371,6 +434,7 @@ export class SyncService {
     if (cached && cached.userId === session.userId) {
       this.#heartsSeenAt = cached.heartsSeenAt ?? null;
       this.#answerSeenDay = cached.answerSeenDay ?? null;
+      this.#snapSeenDay = cached.snapSeenDay ?? null;
       this.#set({
         ...INITIAL,
         ...cached,
@@ -379,6 +443,7 @@ export class SyncService {
         today: cached.today ?? null,
         history: cached.history ?? [],
         pendingAnswer: cached.pendingAnswer ?? null,
+        snapshots: cached.snapshots ?? [],
         status: 'ready',
         session,
       });
@@ -386,6 +451,8 @@ export class SyncService {
       if (cached) await this.cache.clear(); // someone else's data on a shared PC
       this.#heartsSeenAt = null;
       this.#answerSeenDay = null;
+      this.#snapSeenDay = null;
+      this.#urls.clear();
       this.#set({ ...INITIAL, status: 'loading', session });
     }
     await this.refreshAll();
@@ -407,14 +474,23 @@ export class SyncService {
 
     // The question needs a space; ask only when there is one.
     const inSpace = space.ok && space.value !== null;
-    const [today, history] = inSpace
-      ? await Promise.all([this.ds.getToday(), this.ds.listHistory()])
-      : [ok(null), ok([] as HistoryDay[])];
+    const [today, history, snapshots] = inSpace
+      ? await Promise.all([this.ds.getToday(), this.ds.listHistory(), this.ds.listSnapshots()])
+      : [ok(null), ok([] as HistoryDay[]), ok([] as Snapshot[])];
     if (this.#state.session?.userId !== session.userId) return;
 
-    if (!profiles.ok || !space.ok || !pings.ok || !events.ok || !today.ok || !history.ok) {
+    if (
+      !profiles.ok ||
+      !space.ok ||
+      !pings.ok ||
+      !events.ok ||
+      !today.ok ||
+      !history.ok ||
+      !snapshots.ok
+    ) {
       const error =
-        [profiles, space, pings, events, today, history].find((r) => !r.ok)?.error ?? null;
+        [profiles, space, pings, events, today, history, snapshots].find((r) => !r.ok)?.error ??
+        null;
       if (error?.code === 'auth') {
         await this.#toSignedOut();
         return;
@@ -435,6 +511,7 @@ export class SyncService {
       ) ?? null;
     const incoming = this.#newHearts(pings.value, session.userId);
     const answered = this.#partnerJustAnswered(today.value);
+    const snapped = this.#partnerJustSnapped(today.value);
     // The outbox sent it (or it was answered elsewhere): no longer pending.
     const pendingAnswer =
       this.#state.pendingAnswer && !today.value?.myAnswer ? this.#state.pendingAnswer : null;
@@ -451,6 +528,8 @@ export class SyncService {
       history: history.value,
       pendingAnswer,
       answerSeenDay: this.#answerSeenDay,
+      snapshots: snapshots.value,
+      snapSeenDay: this.#snapSeenDay,
     };
     await this.cache.saveSnapshot(snapshot);
     this.#set({
@@ -461,6 +540,7 @@ export class SyncService {
       today: today.value,
       history: history.value,
       pendingAnswer,
+      snapshots: snapshots.value,
       status: 'ready',
       offline: false,
       error: null,
@@ -468,6 +548,7 @@ export class SyncService {
     if (incoming > 0) for (const l of this.#heartListeners) l({ count: incoming, from: partner });
     if (answered)
       for (const l of this.#answerListeners) l({ from: partner, yourTurn: !today.value?.myAnswer });
+    if (snapped) for (const l of this.#snapListeners) l(partner);
     this.#scheduleRollover(today.value);
     this.#setRealtime(space.value?.id ?? null);
     void this.#outbox?.flush();
@@ -479,6 +560,14 @@ export class SyncService {
     const firstLoad = this.#answerSeenDay === null && this.#state.today === null;
     this.#answerSeenDay = today.day;
     // Already answered before this device looked: mark it seen without announcing.
+    return !firstLoad;
+  }
+
+  /** True once per day, when your partner's snapshot first shows up while this device runs. */
+  #partnerJustSnapped(today: Today | null): boolean {
+    if (!today?.partnerSnapped || this.#snapSeenDay === today.day) return false;
+    const firstLoad = this.#snapSeenDay === null && this.#state.today === null;
+    this.#snapSeenDay = today.day;
     return !firstLoad;
   }
 
@@ -509,6 +598,8 @@ export class SyncService {
       history: s.history,
       pendingAnswer: s.pendingAnswer,
       answerSeenDay: this.#answerSeenDay,
+      snapshots: s.snapshots,
+      snapSeenDay: this.#snapSeenDay,
     });
   }
 
@@ -568,6 +659,8 @@ export class SyncService {
     await this.cache.clear();
     this.#heartsSeenAt = null;
     this.#answerSeenDay = null;
+    this.#snapSeenDay = null;
+    this.#urls.clear();
     if (this.#rolloverTimer) clearTimeout(this.#rolloverTimer);
     this.#rolloverTimer = null;
     this.#set({ ...INITIAL, status: 'signedOut' });

@@ -73,6 +73,26 @@ export interface Answer {
   readonly createdAt: string;
 }
 
+/** One person's photo for one day. Paths point into the private `snapshots` bucket. */
+export interface Snapshot {
+  readonly id: string;
+  readonly day: string;
+  readonly createdBy: string;
+  readonly storagePath: string;
+  readonly thumbPath: string;
+  readonly width: number;
+  readonly height: number;
+  readonly createdAt: string;
+}
+
+/** A photo ready to upload (already resized and stripped of metadata). */
+export interface PhotoUpload {
+  readonly full: Blob;
+  readonly thumb: Blob;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** Today's question, as the server sees it (the day follows the space's home timezone). */
 export interface Today {
   /** 'YYYY-MM-DD' in the space's home timezone. */
@@ -86,6 +106,10 @@ export interface Today {
   readonly partnerAnswered: boolean;
   /** When the next question arrives (ISO time). */
   readonly rolloverAt: string;
+  readonly mySnapshot: Snapshot | null;
+  /** Only present once you've sent yours too. */
+  readonly partnerSnapshot: Snapshot | null;
+  readonly partnerSnapped: boolean;
 }
 
 /** One past day: its question and every answer you're allowed to see. */
@@ -156,6 +180,19 @@ export interface DataSource {
   listHistory(): Promise<Result<HistoryDay[]>>;
   /** Where the shared day rolls over, for both of you. */
   setHomeTimezone(tz: string): Promise<Result<void>>;
+
+  // Daily snapshot. Storage and row rules hide your partner's photo until you've sent yours.
+  /** Upload today's photo (both sizes) and record it. One per person per day. */
+  uploadSnapshot(
+    spaceId: string,
+    day: string,
+    photo: PhotoUpload,
+    clientId: string,
+  ): Promise<Result<Snapshot>>;
+  /** Every snapshot you may see, newest day first. */
+  listSnapshots(): Promise<Result<Snapshot[]>>;
+  /** Short-lived (1 hour) links for snapshot files; paths you may not read are left out. */
+  signSnapshotUrls(paths: readonly string[]): Promise<Result<Record<string, string>>>;
 
   // Hearts and events. The server stamps the sender and space and rate-limits hearts.
   /** Hearts in your space sent at or after `since` (ISO time), oldest first. */

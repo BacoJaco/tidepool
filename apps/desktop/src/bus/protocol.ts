@@ -27,6 +27,13 @@ export interface PopupViewModel {
   readonly weather: { readonly me: CurrentWeather | null; readonly partner: CurrentWeather | null };
   /** Today's question with the answers you may see. */
   readonly question: QuestionView | null;
+  /** Today's snapshots: who has sent one, and thumbnails once they're revealed. */
+  readonly snap: {
+    readonly mine: boolean;
+    readonly theirs: boolean;
+    readonly mineThumb: string | null;
+    readonly theirsThumb: string | null;
+  } | null;
 }
 
 export type BusEvent =

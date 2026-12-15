@@ -15,7 +15,10 @@ export type AppErrorReason =
   | 'email_not_confirmed'
   | 'email_taken'
   | 'weak_password'
-  | 'invalid_timezone';
+  | 'invalid_timezone'
+  | 'photo_too_big'
+  | 'photo_unsupported'
+  | 'already_snapped';
 
 export interface AppError {
   readonly code: AppErrorCode;

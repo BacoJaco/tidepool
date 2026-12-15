@@ -41,6 +41,14 @@ export {
   type WeatherStore,
 } from './weather/forecast.ts';
 export { countdown, nextEvent, pastEvents, upcomingEvents } from './time/countdown.ts';
+export {
+  preparePhoto,
+  hasExif,
+  PhotoError,
+  browserCodec,
+  type PreparedPhoto,
+  type PhotoCodec,
+} from './images/photo.ts';
 export { heartsToday, HeartBurst, BURST_MS } from './hearts/hearts.ts';
 export { createBackend, type BackendConfig } from './backend.ts';
 

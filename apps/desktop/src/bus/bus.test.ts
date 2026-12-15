@@ -129,6 +129,7 @@ describe('popupViewModel', () => {
     today: null,
     history: [],
     pendingAnswer: null,
+    snapshots: [],
   };
 
   it('never carries the session or email', () => {
@@ -142,6 +143,7 @@ describe('popupViewModel', () => {
       next: null,
       weather: { me: null, partner: null },
       question: null,
+      snap: null,
     });
     expect(JSON.stringify(vm)).not.toContain('secret@example.com');
   });

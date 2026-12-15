@@ -1,4 +1,5 @@
 import { DexieOutboxStore, DexieSyncCache, TidepoolDB } from './cache/db.ts';
+import { drawDemoPhoto } from './datasource/demo-photo.ts';
 import { FakeDataSource, FakeServer } from './datasource/fake.ts';
 import { SupabaseDataSource } from './datasource/supabase.ts';
 import type { DataSource } from './datasource/types.ts';
@@ -34,6 +35,8 @@ export function createBackend(cfg: BackendConfig): {
     server.autoPartnerMs = 3000;
     server.demoHeartMs = 60_000;
     server.demoAnswerMs = 20_000;
+    server.demoSnapMs = 30_000;
+    if (typeof OffscreenCanvas !== 'undefined') server.demoPhoto = drawDemoPhoto;
     ds = new FakeDataSource(server);
   } else {
     ds = new SupabaseDataSource({

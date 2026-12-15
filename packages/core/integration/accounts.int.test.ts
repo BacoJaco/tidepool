@@ -5,6 +5,7 @@
 import { createClient, type SupportedStorage } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { SupabaseDataSource } from '../datasource/supabase.ts';
+import { hasExif } from '../images/photo.ts';
 
 // Node global; core's tsconfig deliberately has no Node types.
 declare const process: { env: Record<string, string | undefined> };
@@ -142,6 +143,51 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(space.ok && space.value?.homeTimezone).toBe('Europe/London');
   });
 
+  it('hides a snapshot from the partner until they send theirs, without metadata', async () => {
+    const { fish, turtle, spaceId } = await pair();
+    const today = await fish.ds.getToday();
+    if (!today.ok) throw new Error('getToday failed');
+    const day = today.value.day;
+    const photo = {
+      full: new Blob([JPEG], { type: 'image/jpeg' }),
+      thumb: new Blob([JPEG], { type: 'image/jpeg' }),
+      width: 1,
+      height: 1,
+    };
+    const mine = await fish.ds.uploadSnapshot(spaceId, day, photo, crypto.randomUUID());
+    if (!mine.ok) throw new Error(`uploadSnapshot failed: ${mine.error.code}`);
+
+    // Before Turtle sends one: no row, no link.
+    const blind = await turtle.ds.getToday();
+    expect(blind.ok && blind.value.partnerSnapped).toBe(true);
+    expect(blind.ok && blind.value.partnerSnapshot).toBeNull();
+    const denied = await turtle.ds.signSnapshotUrls([mine.value.storagePath, mine.value.thumbPath]);
+    expect(denied.ok && denied.value).toEqual({});
+    // Not even a direct download.
+    const direct = await turtle.ds.client.storage
+      .from('snapshots')
+      .download(mine.value.storagePath);
+    expect(direct.data).toBeNull();
+
+    // Uploading under someone else's name or another day is refused by storage.
+    const forged = await turtle.ds.client.storage
+      .from('snapshots')
+      .upload(`${spaceId}/${day}/${fish.id}.jpg`, photo.full, { contentType: 'image/jpeg' });
+    expect(forged.error).not.toBeNull();
+
+    const theirs = await turtle.ds.uploadSnapshot(spaceId, day, photo, crypto.randomUUID());
+    expect(theirs.ok).toBe(true);
+    const urls = await turtle.ds.signSnapshotUrls([mine.value.storagePath]);
+    const url = urls.ok ? urls.value[mine.value.storagePath] : undefined;
+    expect(url).toBeTruthy();
+    const bytes = new Uint8Array(await (await fetch(url!)).arrayBuffer());
+    expect(bytes.length).toBeGreaterThan(0);
+    expect(hasExif(bytes)).toBe(false);
+
+    const list = await fish.ds.listSnapshots();
+    expect(list.ok && list.value.length).toBe(2);
+  });
+
   it('sends hearts, shares events and keeps notification choices', async () => {
     const { fish, turtle, spaceId } = await pair();
     const since = new Date(Date.now() - 60_000).toISOString();
@@ -174,7 +220,13 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     const saved = await fish.ds.saveProfile({
       ...PROFILE,
       displayName: 'Fish',
-      notifyPrefs: { heartToast: true, heartSound: false, heartTray: true, answerToast: true },
+      notifyPrefs: {
+        heartToast: true,
+        heartSound: false,
+        heartTray: true,
+        answerToast: true,
+        snapToast: true,
+      },
       quietHours: { start: '22:00', end: '07:30' },
     });
     expect(saved.ok && saved.value.notifyPrefs?.heartSound).toBe(false);

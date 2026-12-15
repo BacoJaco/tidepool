@@ -10,6 +10,8 @@ export interface NotifyPrefs {
   readonly heartTray: boolean;
   /** Show a desktop toast when your partner answers the daily question. */
   readonly answerToast: boolean;
+  /** Show a desktop toast when your partner sends today's snapshot. */
+  readonly snapToast: boolean;
 }
 
 export interface QuietHours {
@@ -23,6 +25,7 @@ export const DEFAULT_NOTIFY: NotifyPrefs = {
   heartSound: true,
   heartTray: true,
   answerToast: true,
+  snapToast: true,
 };
 export const DEFAULT_QUIET: QuietHours = { start: '23:00', end: '08:00' };
 
@@ -41,6 +44,7 @@ export function parseNotifyPrefs(raw: unknown): NotifyPrefs {
     heartSound: bool(o['heartSound'], DEFAULT_NOTIFY.heartSound),
     heartTray: bool(o['heartTray'], DEFAULT_NOTIFY.heartTray),
     answerToast: bool(o['answerToast'], DEFAULT_NOTIFY.answerToast),
+    snapToast: bool(o['snapToast'], DEFAULT_NOTIFY.snapToast),
   };
 }
 

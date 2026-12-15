@@ -3,6 +3,7 @@
   import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
+  import SnapPage from '@tidepool/ui/components/SnapPage.svelte';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -136,6 +137,10 @@
         {#if active === 'settings'}
           <main class="sheet scroll">
             <SettingsPage {sync} app={$sync} version={__APP_VERSION__} />
+          </main>
+        {:else if active === 'snap' && $sync.partner}
+          <main class="sheet scroll">
+            <SnapPage {sync} app={$sync} />
           </main>
         {:else if active === 'question' && $sync.partner}
           <main class="sheet scroll">

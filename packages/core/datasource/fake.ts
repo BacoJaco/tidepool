@@ -16,7 +16,9 @@ import type {
   Profile,
   ProfileInput,
   RealtimeStatus,
+  PhotoUpload,
   Session,
+  Snapshot,
   Space,
   SpaceEvent,
   Today,
@@ -53,6 +55,13 @@ export class FakeServer {
   demoAnswerMs: number | null = null;
   dailyPrompts: { spaceId: string; day: string; promptId: number }[] = [];
   answers: (Answer & { spaceId: string; day: string; clientId: string })[] = [];
+  /** Demo mode: the pretend partner sends today's snapshot this long after pairing (ms). */
+  demoSnapMs: number | null = null;
+  /** Demo mode: makes the pretend partner's photo (the browser draws one). */
+  demoPhoto: (() => Promise<Blob>) | null = null;
+  snapshots: (Snapshot & { spaceId: string; clientId: string })[] = [];
+  /** The "storage bucket": path → file. */
+  files = new Map<string, Blob>();
   /** Sent-heart times per user, for the 30-per-10-minutes limit. */
   pingTimes = new Map<string, number[]>();
   #subs = new Set<{ spaceId: string; onChange: (t: string) => void }>();
@@ -270,6 +279,7 @@ export class FakeDataSource implements DataSource {
       this.server.changed(space.id, 'space_members');
       this.#scheduleDemoHearts(space, partner.id);
       this.#scheduleDemoAnswer(space, partner.id);
+      this.#scheduleDemoSnapshot(space, partner.id);
     }, this.server.autoPartnerMs ?? 0);
   }
 
@@ -296,6 +306,50 @@ export class FakeDataSource implements DataSource {
       });
       this.server.changed(space.id, 'prompt_answers');
     }, after);
+  }
+
+  #scheduleDemoSnapshot(space: FakeSpace, partnerId: string) {
+    const after = this.server.demoSnapMs;
+    const make = this.server.demoPhoto;
+    if (after === null || !make) return;
+    setTimeout(() => {
+      void make().then((blob) => {
+        if (space.status !== 'active') return;
+        const day = this.#todayFor(space);
+        if (
+          this.server.snapshots.some(
+            (s) => s.spaceId === space.id && s.day === day && s.createdBy === partnerId,
+          )
+        )
+          return;
+        const base = `${space.id}/${day}/${partnerId}`;
+        this.server.files.set(`${base}.jpg`, blob);
+        this.server.files.set(`${base}_thumb.jpg`, blob);
+        this.server.snapshots.push({
+          id: this.server.id(),
+          spaceId: space.id,
+          day,
+          createdBy: partnerId,
+          storagePath: `${base}.jpg`,
+          thumbPath: `${base}_thumb.jpg`,
+          width: 1536,
+          height: 2048,
+          createdAt: new Date().toISOString(),
+          clientId: this.server.id(),
+        });
+        this.server.changed(space.id, 'snapshots');
+      });
+    }, after);
+  }
+
+  /** Whether you may see a snapshot: your own, or any from a day you've snapped too. */
+  #canSeeSnapshot(s: { spaceId: string; day: string; createdBy: string }, me: string): boolean {
+    return (
+      s.createdBy === me ||
+      this.server.snapshots.some(
+        (x) => x.spaceId === s.spaceId && x.day === s.day && x.createdBy === me,
+      )
+    );
   }
 
   /** The day in the space's home timezone, with today's question picked. */
@@ -396,7 +450,18 @@ export class FakeDataSource implements DataSource {
     });
     const mine = todays.find((a) => a.createdBy === me);
     const theirs = todays.find((a) => a.createdBy !== me);
+    const snaps = this.server.snapshots.filter((s) => s.spaceId === space.id && s.day === day);
+    const mySnap = snaps.find((s) => s.createdBy === me);
+    const theirSnap = snaps.find((s) => s.createdBy !== me);
+    const plain = ({ spaceId, clientId, ...s }: (typeof snaps)[number]): Snapshot => (
+      void spaceId,
+      void clientId,
+      s
+    );
     return ok({
+      mySnapshot: mySnap ? plain(mySnap) : null,
+      partnerSnapshot: mySnap && theirSnap ? plain(theirSnap) : null,
+      partnerSnapped: theirSnap !== undefined,
       day,
       prompt: PROMPTS.find((p) => p.id === dp?.promptId) ?? null,
       myAnswer: mine ? strip(mine) : null,
@@ -454,6 +519,87 @@ export class FakeDataSource implements DataSource {
         return [{ day: d.day, prompt, answers }];
       }),
     );
+  }
+
+  async uploadSnapshot(
+    spaceId: string,
+    day: string,
+    photo: PhotoUpload,
+    clientId: string,
+  ): Promise<Result<Snapshot>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.id !== spaceId || space.status !== 'active')
+      return err('forbidden', 'no_space');
+    const me = this.#session.userId;
+    const today = this.#todayFor(space);
+    // Storage only accepts today's folder.
+    if (day !== today) return err('forbidden');
+    if (photo.full.size > 10 * 1024 * 1024) return err('validation', 'photo_too_big');
+    const existing = this.server.snapshots.find(
+      (s) =>
+        s.spaceId === spaceId && (s.clientId === clientId || (s.day === day && s.createdBy === me)),
+    );
+    if (existing) {
+      const { spaceId: _s, clientId: _c, ...snap } = existing;
+      void _s;
+      void _c;
+      return ok(snap);
+    }
+    const base = `${spaceId}/${day}/${me}`;
+    this.server.files.set(`${base}.jpg`, photo.full);
+    this.server.files.set(`${base}_thumb.jpg`, photo.thumb);
+    const snap: Snapshot = {
+      id: this.server.id(),
+      day,
+      createdBy: me,
+      storagePath: `${base}.jpg`,
+      thumbPath: `${base}_thumb.jpg`,
+      width: photo.width,
+      height: photo.height,
+      createdAt: new Date().toISOString(),
+    };
+    this.server.snapshots.push({ ...snap, spaceId, clientId });
+    this.server.changed(spaceId, 'snapshots');
+    return ok(snap);
+  }
+
+  async listSnapshots(): Promise<Result<Snapshot[]>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space) return ok([]);
+    const me = this.#session.userId;
+    return ok(
+      this.server.snapshots
+        .filter((s) => s.spaceId === space.id && this.#canSeeSnapshot(s, me))
+        .sort((a, b) => b.day.localeCompare(a.day))
+        .map(({ spaceId, clientId, ...s }) => (void spaceId, void clientId, s)),
+    );
+  }
+
+  /** Signed links become object URLs for the in-memory files. */
+  readonly #urls = new Map<string, string>();
+
+  async signSnapshotUrls(paths: readonly string[]): Promise<Result<Record<string, string>>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    const me = this.#session.userId;
+    const out: Record<string, string> = {};
+    for (const path of paths) {
+      const [sid, day, file] = path.split('/');
+      const owner = file?.replace(/(_thumb)?\.jpg$/, '') ?? '';
+      if (!space || sid !== space.id || !day) continue;
+      if (!this.#canSeeSnapshot({ spaceId: sid, day, createdBy: owner }, me)) continue;
+      const blob = this.server.files.get(path);
+      if (!blob) continue;
+      let url = this.#urls.get(path);
+      if (!url) {
+        url = URL.createObjectURL(blob);
+        this.#urls.set(path, url);
+      }
+      out[path] = url;
+    }
+    return ok(out);
   }
 
   async setHomeTimezone(tz: string): Promise<Result<void>> {

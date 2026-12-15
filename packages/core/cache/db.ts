@@ -1,5 +1,13 @@
 import Dexie, { type Table } from 'dexie';
-import type { HistoryDay, Ping, Profile, Space, SpaceEvent, Today } from '../datasource/types.ts';
+import type {
+  HistoryDay,
+  Ping,
+  Profile,
+  Snapshot,
+  Space,
+  SpaceEvent,
+  Today,
+} from '../datasource/types.ts';
 import type { OutboxItem, OutboxStore } from '../outbox/outbox.ts';
 
 export interface SyncSnapshot {
@@ -19,6 +27,9 @@ export interface SyncSnapshot {
   readonly pendingAnswer?: { readonly day: string; readonly body: string } | null;
   /** The last day your partner's answer was announced (so it's announced once). */
   readonly answerSeenDay?: string | null;
+  readonly snapshots?: readonly Snapshot[];
+  /** The last day your partner's snapshot was announced. */
+  readonly snapSeenDay?: string | null;
 }
 
 /** What SyncService needs from the cache. Lets tests use an in-memory version. */

@@ -28,6 +28,7 @@
 
   const TOGGLES: readonly (keyof NotifyPrefs)[] = ['heartToast', 'heartSound', 'heartTray'];
   const ANSWER_TOGGLES: readonly (keyof NotifyPrefs)[] = ['answerToast'];
+  const SNAP_TOGGLES: readonly (keyof NotifyPrefs)[] = ['snapToast'];
 </script>
 
 {#snippet toggle(key: keyof NotifyPrefs)}
@@ -53,6 +54,9 @@
 
   <p class="group rule">{t('notify.answers')}</p>
   {#each ANSWER_TOGGLES as key (key)}{@render toggle(key)}{/each}
+
+  <p class="group rule">{t('notify.snaps')}</p>
+  {#each SNAP_TOGGLES as key (key)}{@render toggle(key)}{/each}
 
   <p class="group rule">{t('notify.quiet')}</p>
   <div class="row times">
