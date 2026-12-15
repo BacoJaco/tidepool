@@ -236,3 +236,15 @@ Format: context → decision → consequences. Newest last.
 - **Context:** §17 stage 11 asks for an NSIS installer, versioning and an optional updater. Installs must work on a fresh Windows account, and there's no code-signing certificate.
 - **Decision:** the root `package.json` holds the version (`tauri.conf.json` points at it; `scripts/set-version.mjs` keeps the other manifests in step). NSIS installs per user (`currentUser`, no admin prompt) and ships `THIRD_PARTY_NOTICES.md`. Pushing a `v*` tag runs `release.yml`, which checks the tag matches the version, builds with the public client values from repository variables, warns past the 20 MB budget, and attaches the installer and its SHA-256 to a draft release. The updater stays off: it needs a signing key only the owner can hold; the README explains how to turn it on.
 - **Consequences:** updates mean running the new installer over the old one. Builds are unsigned, so SmartScreen warns once per version.
+
+## ADR-045: Fixes from the pre-release review
+
+- **Context:** a review before going live found writes that could be lost or misfiled, and setup gaps.
+- **Decision:**
+  - Answers queued offline carry their question's day. The server refuses an answer for a day that has ended (`stale_day`), and the app puts the text back as today's draft. A second answer for the same day is reported (`already_answered`), not treated as success.
+  - The outbox sends in order, retries on its own timer, and clears an item's "waiting" state when it gives up.
+  - A phone's push endpoint belongs to whoever turned notifications on there last (`save_push_subscription`). Sign-out unsubscribes the phone.
+  - Inserting an answer or snapshot bumps `daily_prompts.activity_at` so both members get a realtime signal. The rows themselves stay hidden by the reveal rule.
+  - Deleted photo files are removed hourly by `notify` (`{kind:'cleanup'}`, scheduled through pg_cron).
+  - The reset-password email links to `/reset?token_hash=…`, which the app verifies itself, so the link works on any device. PKCE links only work in the browser that asked for them.
+- **Consequences:** the hosted project needs the reset email template pasted in once (docs/GOING_LIVE.md). The endpoint handover relies on endpoints being unguessable, which push services guarantee.
