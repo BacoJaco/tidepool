@@ -1,5 +1,10 @@
 import type { SyncCache, SyncSnapshot } from '../cache/db.ts';
 import type {
+  BucketCategory,
+  BucketInput,
+  BucketItem,
+  BucketPatch,
+  PendingBucketItem,
   DataSource,
   Answer,
   EventInput,
@@ -21,7 +26,8 @@ import type {
 } from '../datasource/types.ts';
 import { PhotoCache } from '../images/cache.ts';
 import { PhotoError, preparePhoto, type PhotoCodec } from '../images/photo.ts';
-import { MAX_ENTRY_PHOTOS } from '../datasource/types.ts';
+import { BUCKET_CATEGORIES, MAX_BUCKET_TITLE, MAX_ENTRY_PHOTOS } from '../datasource/types.ts';
+import { inCategory, needsRenumber, sortAt } from '../bucket/bucket.ts';
 import {
   appError,
   err,
@@ -76,6 +82,27 @@ export interface SyncState {
   readonly scrapbook: readonly ScrapbookEntry[];
   /** Photos being added to entries (finished ones drop off the list). */
   readonly uploads: readonly PhotoUploadItem[];
+  /** Bucket-list items, by category then sort. */
+  readonly bucket: readonly BucketItem[];
+  /** Items added offline, waiting in the outbox: "Will add when online". */
+  readonly pendingBucket: readonly PendingBucketItem[];
+}
+
+/** Outbox payload for a bucket-list item added offline. */
+interface BucketPayload {
+  readonly spaceId: string;
+  readonly title: string;
+  readonly note: string;
+  readonly category: BucketCategory;
+  readonly sort: number;
+}
+
+/** The outbox handler that adds bucket-list items written offline. Register it under 'bucket'. */
+export function bucketOutboxHandler(ds: DataSource): OutboxHandler {
+  return (item) => {
+    const p = item.payload as BucketPayload;
+    return ds.addBucketItem(p.spaceId, p, item.id);
+  };
 }
 
 export interface PhotoUploadItem {
@@ -143,6 +170,8 @@ const INITIAL: SyncState = {
   snapshots: [],
   scrapbook: [],
   uploads: [],
+  bucket: [],
+  pendingBucket: [],
 };
 
 /** Signed links last an hour; reuse them for 50 minutes. */
@@ -557,6 +586,127 @@ export class SyncService {
     return this.#thenRefresh(this.ds.deleteEvent(id));
   }
 
+  /**
+   * Add a bucket-list idea at the top of its category. Offline, it waits in the outbox and
+   * `pending` is true.
+   */
+  async addBucketItem(input: BucketInput): Promise<Result<{ pending: boolean }>> {
+    const space = this.#state.space;
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    const title = input.title.trim();
+    if (!title || title.length > MAX_BUCKET_TITLE || input.note.length > 2000)
+      return err('validation');
+    if (!BUCKET_CATEGORIES.includes(input.category)) return err('validation');
+    const sort = sortAt(inCategory(this.#state.bucket, input.category), 0);
+    const clean = { title, note: input.note.trim(), category: input.category, sort };
+    const res = await this.ds.addBucketItem(space.id, clean, crypto.randomUUID());
+    if (res.ok) {
+      this.#set({ ...this.#state, bucket: [...this.#state.bucket, res.value] });
+      this.#scheduleRefresh();
+      return ok({ pending: false });
+    }
+    if (res.error.code !== 'offline' || !this.#outbox) return res;
+    const id = await this.#outbox.enqueue('bucket', {
+      spaceId: space.id,
+      ...clean,
+    } satisfies BucketPayload);
+    const pendingBucket = [...this.#state.pendingBucket, { id, title, category: input.category }];
+    this.#set({ ...this.#state, pendingBucket });
+    await this.#saveSnapshot();
+    return ok({ pending: true });
+  }
+
+  /** Change an item. The list updates at once and goes back if the server says no. */
+  async updateBucketItem(id: string, patch: BucketPatch): Promise<Result<BucketItem>> {
+    if (patch.title !== undefined) {
+      const t = patch.title.trim();
+      if (!t || t.length > MAX_BUCKET_TITLE) return err('validation');
+    }
+    this.#patchBucketLocally(id, patch);
+    const res = await this.ds.updateBucketItem(id, patch);
+    if (res.ok) {
+      this.#set({
+        ...this.#state,
+        bucket: this.#state.bucket.map((b) => (b.id === id ? res.value : b)),
+      });
+      this.#scheduleRefresh();
+    } else await this.refreshAll();
+    return res;
+  }
+
+  /** Check an item off (or back on). */
+  setBucketDone(id: string, done: boolean): Promise<Result<BucketItem>> {
+    return this.updateBucketItem(id, { done });
+  }
+
+  /** Remember the memory made for a checked-off item. */
+  linkBucketMemory(id: string, entryId: string): Promise<Result<BucketItem>> {
+    return this.updateBucketItem(id, { scrapbookEntryId: entryId });
+  }
+
+  /**
+   * Put an item at `index` among the open items of `category` (counted without the item
+   * itself). Only the moved row changes, unless the column has run out of room between two
+   * values; then the column is renumbered first.
+   */
+  async moveBucketItem(
+    id: string,
+    category: BucketCategory,
+    index: number,
+  ): Promise<Result<BucketItem>> {
+    const item = this.#state.bucket.find((b) => b.id === id);
+    if (!item) return err('validation');
+    let column = inCategory(this.#state.bucket, category).filter((b) => b.id !== id);
+    const sort = sortAt(column, index);
+    const i = Math.max(0, Math.min(index, column.length));
+    const neighbours = [column[i - 1]?.sort, sort, column[i]?.sort].filter(
+      (n): n is number => n !== undefined,
+    );
+    if (needsRenumber(neighbours)) {
+      for (const [n, b] of column.entries()) {
+        if (b.sort === n) continue;
+        const res = await this.updateBucketItem(b.id, { sort: n });
+        if (!res.ok) return res;
+      }
+      column = inCategory(this.#state.bucket, category).filter((b) => b.id !== id);
+      return this.updateBucketItem(id, { category, sort: sortAt(column, index) });
+    }
+    return this.updateBucketItem(id, { category, sort });
+  }
+
+  async deleteBucketItem(id: string): Promise<Result<void>> {
+    const before = this.#state.bucket;
+    this.#set({ ...this.#state, bucket: before.filter((b) => b.id !== id) });
+    const res = await this.ds.deleteBucketItem(id);
+    if (res.ok) this.#scheduleRefresh();
+    else await this.refreshAll();
+    return res;
+  }
+
+  #patchBucketLocally(id: string, patch: BucketPatch): void {
+    const me = this.#state.session?.userId ?? null;
+    const now = this.#now().toISOString();
+    this.#set({
+      ...this.#state,
+      bucket: this.#state.bucket.map((b) => {
+        if (b.id !== id) return b;
+        const next: BucketItem = {
+          ...b,
+          ...(patch.title !== undefined && { title: patch.title.trim() }),
+          ...(patch.note !== undefined && { note: patch.note.trim() }),
+          ...(patch.category !== undefined && { category: patch.category }),
+          ...(patch.sort !== undefined && { sort: patch.sort }),
+          ...(patch.scrapbookEntryId !== undefined && {
+            scrapbookEntryId: patch.scrapbookEntryId,
+          }),
+        };
+        if (patch.done === true && !b.done) return { ...next, done: true, doneAt: now, doneBy: me };
+        if (patch.done === false) return { ...next, done: false, doneAt: null, doneBy: null };
+        return next;
+      }),
+    });
+  }
+
   /** Change notification choices without touching the rest of the profile. */
   saveNotify(patch: {
     prefs?: Partial<NotifyPrefs>;
@@ -625,6 +775,8 @@ export class SyncService {
         pendingAnswer: cached.pendingAnswer ?? null,
         snapshots: cached.snapshots ?? [],
         scrapbook: cached.scrapbook ?? [],
+        bucket: cached.bucket ?? [],
+        pendingBucket: cached.pendingBucket ?? [],
         status: 'ready',
         session,
       });
@@ -659,14 +811,21 @@ export class SyncService {
 
     // The question needs a space; ask only when there is one.
     const inSpace = space.ok && space.value !== null;
-    const [today, history, snapshots, scrapbook] = inSpace
+    const [today, history, snapshots, scrapbook, bucket] = inSpace
       ? await Promise.all([
           this.ds.getToday(),
           this.ds.listHistory(),
           this.ds.listSnapshots(),
           this.ds.listScrapbook(),
+          this.ds.listBucket(),
         ])
-      : [ok(null), ok([] as HistoryDay[]), ok([] as Snapshot[]), ok([] as ScrapbookEntry[])];
+      : [
+          ok(null),
+          ok([] as HistoryDay[]),
+          ok([] as Snapshot[]),
+          ok([] as ScrapbookEntry[]),
+          ok([] as BucketItem[]),
+        ];
     if (this.#state.session?.userId !== session.userId) return;
 
     if (
@@ -677,11 +836,13 @@ export class SyncService {
       !today.ok ||
       !history.ok ||
       !snapshots.ok ||
-      !scrapbook.ok
+      !scrapbook.ok ||
+      !bucket.ok
     ) {
       const error =
-        [profiles, space, pings, events, today, history, snapshots, scrapbook].find((r) => !r.ok)
-          ?.error ?? null;
+        [profiles, space, pings, events, today, history, snapshots, scrapbook, bucket].find(
+          (r) => !r.ok,
+        )?.error ?? null;
       if (error?.code === 'auth') {
         await this.#toSignedOut();
         return;
@@ -706,6 +867,9 @@ export class SyncService {
     // The outbox sent it (or it was answered elsewhere): no longer pending.
     const pendingAnswer =
       this.#state.pendingAnswer && !today.value?.myAnswer ? this.#state.pendingAnswer : null;
+    // Offline adds the outbox has delivered show up with their client id.
+    const landed = new Set(bucket.value.map((b) => b.clientId));
+    const pendingBucket = this.#state.pendingBucket.filter((p) => !landed.has(p.id));
     const snapshot: SyncSnapshot = {
       userId: session.userId,
       me,
@@ -722,6 +886,8 @@ export class SyncService {
       snapshots: snapshots.value,
       snapSeenDay: this.#snapSeenDay,
       scrapbook: scrapbook.value,
+      bucket: bucket.value,
+      pendingBucket,
     };
     await this.cache.saveSnapshot(snapshot);
     this.#set({
@@ -734,6 +900,8 @@ export class SyncService {
       pendingAnswer,
       snapshots: snapshots.value,
       scrapbook: scrapbook.value,
+      bucket: bucket.value,
+      pendingBucket,
       status: 'ready',
       offline: false,
       error: null,
@@ -794,6 +962,8 @@ export class SyncService {
       snapshots: s.snapshots,
       snapSeenDay: this.#snapSeenDay,
       scrapbook: s.scrapbook,
+      bucket: s.bucket,
+      pendingBucket: s.pendingBucket,
     });
   }
 

@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  BucketItem,
+  PendingBucketItem,
   HistoryDay,
   Ping,
   Profile,
@@ -32,6 +34,8 @@ export interface SyncSnapshot {
   /** The last day your partner's snapshot was announced. */
   readonly snapSeenDay?: string | null;
   readonly scrapbook?: readonly ScrapbookEntry[];
+  readonly bucket?: readonly BucketItem[];
+  readonly pendingBucket?: readonly PendingBucketItem[];
 }
 
 /** What SyncService needs from the cache. Lets tests use an in-memory version. */

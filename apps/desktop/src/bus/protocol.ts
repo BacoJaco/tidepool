@@ -34,6 +34,8 @@ export interface PopupViewModel {
     readonly mineThumb: string | null;
     readonly theirsThumb: string | null;
   } | null;
+  /** A bucket-list idea for tonight (the host picks it; Shuffle asks for another). */
+  readonly idea: { readonly title: string } | null;
 }
 
 export type BusEvent =

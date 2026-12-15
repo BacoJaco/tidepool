@@ -1,5 +1,6 @@
 <script lang="ts">
   import { heartsToday, nextEvent, t, type MessageKey } from '@tidepool/core';
+  import BucketIdeaForm from '@tidepool/ui/components/BucketIdeaForm.svelte';
   import EntryForm from '@tidepool/ui/components/EntryForm.svelte';
   import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
   import LatestMemories from '@tidepool/ui/components/LatestMemories.svelte';
@@ -50,7 +51,7 @@
   type Tab = (typeof tabs)[number];
   let active: Tab = $state('glance');
   // The Add tab holds two forms: a memory for the scrapbook, or a plan.
-  let adding: 'memory' | 'plan' = $state('memory');
+  let adding: 'memory' | 'idea' | 'plan' = $state('memory');
   let saved = $state(0);
 
   const standalone = matchMedia('(display-mode: standalone)').matches;
@@ -154,7 +155,7 @@
         {:else if active === 'add'}
           <main class="sheet scroll stack">
             <div class="glass switch" role="group" aria-label={t('phone.tab.add')}>
-              {#each ['memory', 'plan'] as const as k (k)}
+              {#each ['memory', 'idea', 'plan'] as const as k (k)}
                 <button type="button" aria-pressed={adding === k} onclick={() => (adding = k)}>
                   {t(`phone.add.${k}`)}
                 </button>
@@ -162,6 +163,8 @@
             </div>
             {#if adding === 'plan'}
               <EventsPage {sync} app={$sync} />
+            {:else if adding === 'idea'}
+              <div class="panel"><BucketIdeaForm {sync} /></div>
             {:else}
               <div class="panel">
                 {#key saved}
@@ -249,7 +252,7 @@
   }
   .switch {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: calc(3 * var(--P));
   }
   .switch [aria-pressed='false'] {

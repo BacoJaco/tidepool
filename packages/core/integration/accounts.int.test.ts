@@ -238,6 +238,58 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(left.data ?? []).toEqual([]);
   });
 
+  it('shares the bucket list, stamps who checked an item off and links a memory', async () => {
+    const { fish, turtle, spaceId } = await pair();
+    const clientId = crypto.randomUUID();
+    const idea = { title: 'Ice skating', note: '', category: 'next-visit' as const, sort: 0 };
+    const added = await fish.ds.addBucketItem(spaceId, idea, clientId);
+    if (!added.ok) throw new Error(`addBucketItem failed: ${added.error.code}`);
+    // A retry with the same client id lands once.
+    const again = await fish.ds.addBucketItem(spaceId, idea, clientId);
+    expect(again.ok && again.value.id).toBe(added.value.id);
+
+    const moved = await turtle.ds.updateBucketItem(added.value.id, {
+      category: 'someday',
+      sort: -0.5,
+    });
+    expect(moved.ok && [moved.value.category, moved.value.sort]).toEqual(['someday', -0.5]);
+    const done = await turtle.ds.updateBucketItem(added.value.id, { done: true });
+    expect(done.ok && done.value.doneBy).toBe(turtle.id);
+    expect(done.ok && done.value.doneAt).toBeTruthy();
+
+    const entry = await turtle.ds.saveEntry(
+      spaceId,
+      { happenedOn: '2026-12-01', title: 'Ice skating', note: '', tags: ['visit'] },
+      {},
+    );
+    if (!entry.ok) throw new Error('saveEntry failed');
+    const linked = await fish.ds.updateBucketItem(added.value.id, {
+      scrapbookEntryId: entry.value.id,
+    });
+    expect(linked.ok && linked.value.scrapbookEntryId).toBe(entry.value.id);
+    const bad = await fish.ds.addBucketItem(spaceId, { ...idea, title: '' }, crypto.randomUUID());
+    expect(bad.ok).toBe(false);
+
+    // Another couple can't link to it or see it.
+    const other = await pair();
+    const theirs = await other.fish.ds.listBucket();
+    expect(theirs.ok && theirs.value).toEqual([]);
+    const otherEntry = await other.fish.ds.saveEntry(
+      other.spaceId,
+      { happenedOn: '2026-12-01', title: 'Theirs', note: '', tags: [] },
+      {},
+    );
+    if (!otherEntry.ok) throw new Error('saveEntry failed');
+    const cross = await fish.ds.updateBucketItem(added.value.id, {
+      scrapbookEntryId: otherEntry.value.id,
+    });
+    expect(cross.ok).toBe(false);
+
+    expect((await fish.ds.deleteBucketItem(added.value.id)).ok).toBe(true);
+    const left = await turtle.ds.listBucket();
+    expect(left.ok && left.value).toEqual([]);
+  });
+
   it('sends hearts, shares events and keeps notification choices', async () => {
     const { fish, turtle, spaceId } = await pair();
     const since = new Date(Date.now() - 60_000).toISOString();

@@ -18,6 +18,7 @@
     app,
     entry = null,
     initialFiles = [],
+    prefill = null,
     onDone,
     onCancel,
   }: {
@@ -27,6 +28,8 @@
     entry?: ScrapbookEntry | null;
     /** Photos dropped before the form opened. */
     initialFiles?: readonly File[];
+    /** Starting title, note and tags for a new memory (e.g. from a bucket-list item). */
+    prefill?: { title: string; note: string; tags: readonly string[] } | null;
     /** Called with the entry id after saving. */
     onDone: (id: string) => void;
     onCancel?: () => void;
@@ -42,8 +45,8 @@
   };
 
   // Start from the entry being edited (later changes to it don't overwrite what you typed).
-  const start = (() => entry)();
-  let happenedOn = $state(start?.happenedOn ?? todayLocal());
+  const start = (() => entry ?? prefill)();
+  let happenedOn = $state((() => entry?.happenedOn)() ?? todayLocal());
   let title = $state(start?.title ?? '');
   let note = $state(start?.note ?? '');
   let tags: string[] = $state([...(start?.tags ?? [])]);
