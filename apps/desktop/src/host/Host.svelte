@@ -20,6 +20,7 @@
   import Strip from '@tidepool/ui/components/Strip.svelte';
   import { onMount } from 'svelte';
   import { isTauri } from '../platform/secure-store.ts';
+  import { tauriSave } from '../platform/save-file.ts';
   import { backend } from './backend.ts';
   import DesktopSettings from './DesktopSettings.svelte';
   import { noteState } from './diagnostics.ts';
@@ -174,6 +175,7 @@
             extra={isTauri() ? desktopSection : undefined}
             extraLabel={t('settings.desktop')}
             notifications={isTauri()}
+            saveFile={isTauri() ? tauriSave : undefined}
           />
         </div>
       {:else if page === 'scrapbook'}

@@ -25,6 +25,7 @@ import type {
   SpaceEvent,
   Today,
 } from '../datasource/types.ts';
+import { buildExport, type ExportProgress } from '../export/export.ts';
 import { PhotoCache } from '../images/cache.ts';
 import { PhotoError, preparePhoto, type PhotoCodec } from '../images/photo.ts';
 import { BUCKET_CATEGORIES, MAX_BUCKET_TITLE, MAX_ENTRY_PHOTOS } from '../datasource/types.ts';
@@ -450,6 +451,15 @@ export class SyncService {
         );
     }
     return out;
+  }
+
+  /** "Download my data": a ZIP of everything you can see, with the original photos. */
+  exportData(
+    onProgress?: (p: ExportProgress) => void,
+  ): Promise<Result<{ name: string; blob: Blob }>> {
+    const userId = this.#state.session?.userId;
+    if (!userId) return Promise.resolve(err('auth'));
+    return buildExport(this.ds, userId, onProgress ? { onProgress } : {});
   }
 
   // ---------------------------------------------------------------------------

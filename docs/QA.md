@@ -12,3 +12,5 @@ Run on the installed build. Fill in per release.
 - [ ] With Windows "Animation effects" off, the beach stops moving straight away and no bubbles show
 - [ ] Settings → Look → Light at night (and Dark by day): panel text stays easy to read
 - [ ] Heart chimes: each one previews from Settings and the volume slider changes it
+- [ ] Settings → Account → Download my data: the Save dialog opens, the ZIP opens in Explorer, and photos and `data.json` are inside
+- [ ] On the phone, Download my data opens the share sheet (iPhone) or downloads the ZIP (Android)

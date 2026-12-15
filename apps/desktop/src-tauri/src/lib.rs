@@ -41,6 +41,9 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())
+        // Save dialog for "Download my data"; fs writes only where the user just chose.
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_denylist(&[windows::POPUP])
