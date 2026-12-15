@@ -14,6 +14,7 @@
     type SyncState,
   } from '@tidepool/core';
   import type { Snippet } from 'svelte';
+  import { CHIMES, playChime, type ChimeId } from '../sound/chime.ts';
 
   let {
     sync,
@@ -105,6 +106,41 @@
   {#each groups as g, i (g.group)}
     <p class="group" class:rule={i > 0 || pushControl}>{t(g.group)}</p>
     {#each g.keys as key (key)}{@render toggle(key)}{/each}
+    {#if channel === 'desktop' && i === 0 && prefs.heartSound}
+      <div class="row wrap" role="radiogroup" aria-label={t('notify.chime')}>
+        <p class="text">{t('notify.chime')}</p>
+        {#each CHIMES as id (id)}
+          <button
+            role="radio"
+            aria-checked={prefs.chime === id}
+            class:primary={prefs.chime === id}
+            disabled={busy}
+            onclick={() => {
+              void playChime(id, prefs.volume);
+              if (prefs.chime !== id) void save({ prefs: { chime: id as ChimeId } });
+            }}
+          >
+            {t(`notify.chime.${id}` as MessageKey)}
+          </button>
+        {/each}
+      </div>
+      <label class="row">
+        <span class="text">{t('notify.volume')}</span>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.1"
+          value={prefs.volume}
+          disabled={busy}
+          onchange={(e) => {
+            const volume = Number(e.currentTarget.value);
+            void playChime(prefs.chime, volume);
+            void save({ prefs: { volume } });
+          }}
+        />
+      </label>
+    {/if}
   {/each}
 
   <p class="group rule">{t('notify.nudge')}</p>
@@ -194,6 +230,13 @@
   }
   input[type='time'] {
     width: auto;
+  }
+  input[type='range'] {
+    width: calc(120 * var(--P));
+    min-height: 0;
+    border: 0;
+    border-image: none;
+    accent-color: var(--accent-strong);
   }
   .group {
     margin: 0;

@@ -22,6 +22,10 @@ export interface NotifyPrefs {
   readonly nudgeAt: string | null;
   /** Everything stays silent until this time (ISO), or null. */
   readonly pausedUntil: string | null;
+  /** Which chime plays for a heart. */
+  readonly chime: 'bloop' | 'bell' | 'drops';
+  /** Chime volume, 0–1. */
+  readonly volume: number;
 }
 
 export interface QuietHours {
@@ -43,6 +47,8 @@ export const DEFAULT_NOTIFY: NotifyPrefs = {
   bucketPush: false,
   nudgeAt: null,
   pausedUntil: null,
+  chime: 'bloop',
+  volume: 0.6,
 };
 export const DEFAULT_QUIET: QuietHours = { start: '23:00', end: '08:00' };
 
@@ -72,6 +78,14 @@ export function parseNotifyPrefs(raw: unknown): NotifyPrefs {
       typeof o['pausedUntil'] === 'string' && !Number.isNaN(Date.parse(o['pausedUntil']))
         ? o['pausedUntil']
         : null,
+    chime:
+      o['chime'] === 'bell' || o['chime'] === 'drops' || o['chime'] === 'bloop'
+        ? o['chime']
+        : DEFAULT_NOTIFY.chime,
+    volume:
+      typeof o['volume'] === 'number' && o['volume'] >= 0 && o['volume'] <= 1
+        ? o['volume']
+        : DEFAULT_NOTIFY.volume,
   };
 }
 

@@ -17,6 +17,14 @@ describe('notification prefs', () => {
       heartSound: false,
     });
     expect(parseNotifyPrefs('nope')).toEqual(DEFAULT_NOTIFY);
+    expect(parseNotifyPrefs({ chime: 'drops', volume: 0.2 })).toMatchObject({
+      chime: 'drops',
+      volume: 0.2,
+    });
+    expect(parseNotifyPrefs({ chime: 'airhorn', volume: 7 })).toMatchObject({
+      chime: 'bloop',
+      volume: 0.6,
+    });
   });
 
   it('accepts only real HH:MM times for quiet hours', () => {
