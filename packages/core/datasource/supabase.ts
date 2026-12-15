@@ -21,7 +21,9 @@ import type {
   Profile,
   ProfileInput,
   RealtimeStatus,
+  PhotoUpload,
   Session,
+  Snapshot,
   Space,
   SpaceEvent,
   Today,
@@ -56,14 +58,40 @@ const toAnswer = (r: Pick<AnswerRow, 'id' | 'created_by' | 'body' | 'created_at'
   createdAt: r.created_at,
 });
 
+type SnapshotRow = Database['public']['Tables']['snapshots']['Row'];
+
+const toSnapshot = (
+  r: Pick<
+    SnapshotRow,
+    'id' | 'created_by' | 'storage_path' | 'thumb_path' | 'width' | 'height' | 'created_at'
+  > & {
+    day?: string;
+  },
+  day: string,
+): Snapshot => ({
+  id: r.id,
+  day: r.day ?? day,
+  createdBy: r.created_by,
+  storagePath: r.storage_path,
+  thumbPath: r.thumb_path,
+  width: r.width,
+  height: r.height,
+  createdAt: r.created_at,
+});
+
 interface TodayJson {
   day: string;
   prompt: Prompt | null;
   my_answer: AnswerRow | null;
   partner_answer: AnswerRow | null;
   partner_answered: boolean;
+  my_snapshot: SnapshotRow | null;
+  partner_snapshot: SnapshotRow | null;
+  partner_snapped: boolean;
   rollover_at: string;
 }
+
+const SNAPSHOT_BUCKET = 'snapshots';
 
 const toPing = (r: PingRow): Ping => ({
   id: r.id,
@@ -350,6 +378,9 @@ export class SupabaseDataSource implements DataSource {
         partnerAnswer: t.partner_answer ? toAnswer(t.partner_answer) : null,
         partnerAnswered: t.partner_answered,
         rolloverAt: new Date(t.rollover_at).toISOString(),
+        mySnapshot: t.my_snapshot ? toSnapshot(t.my_snapshot, t.day) : null,
+        partnerSnapshot: t.partner_snapshot ? toSnapshot(t.partner_snapshot, t.day) : null,
+        partnerSnapped: t.partner_snapped,
       };
     });
   }
@@ -415,6 +446,89 @@ export class SupabaseDataSource implements DataSource {
         const prompt = Array.isArray(p) ? p[0] : p;
         return prompt ? [{ day: d.day, prompt, answers: byDay.get(d.day) ?? [] }] : [];
       });
+    });
+  }
+
+  async uploadSnapshot(
+    spaceId: string,
+    day: string,
+    photo: PhotoUpload,
+    clientId: string,
+  ): Promise<Result<Snapshot>> {
+    const session = await this.getSession();
+    if (!session) return err('auth');
+    const base = `${spaceId}/${day}/${session.userId}`;
+    const storage = this.client.storage.from(SNAPSHOT_BUCKET);
+    for (const [path, blob] of [
+      [`${base}.jpg`, photo.full],
+      [`${base}_thumb.jpg`, photo.thumb],
+    ] as const) {
+      const { error } = await storage.upload(path, blob, {
+        contentType: 'image/jpeg',
+        cacheControl: '31536000',
+        upsert: false,
+      });
+      // Already there from an earlier try: the policy only lets you write your own file.
+      const status = (error as { statusCode?: string | number } | null)?.statusCode;
+      if (error && String(status) !== '409') return { ok: false, error: toAppError(error) };
+    }
+    const res = await attempt(async () =>
+      toSnapshot(
+        unwrap(
+          await this.client
+            .from('snapshots')
+            .insert({
+              space_id: spaceId,
+              day, // the server stamps the real day; the storage policy already checked it
+              storage_path: `${base}.jpg`,
+              thumb_path: `${base}_thumb.jpg`,
+              width: photo.width,
+              height: photo.height,
+              client_id: clientId,
+            })
+            .select('*')
+            .single(),
+        ),
+        day,
+      ),
+    );
+    if (res.ok || res.error.code !== 'conflict') return res;
+    return attempt(async () => {
+      const row = unwrap(
+        await this.client
+          .from('snapshots')
+          .select('*')
+          .eq('created_by', session.userId)
+          .eq('day', day)
+          .single(),
+      );
+      return toSnapshot(row, day);
+    });
+  }
+
+  listSnapshots(): Promise<Result<Snapshot[]>> {
+    return attempt(async () => {
+      const rows = unwrap(
+        await this.client
+          .from('snapshots')
+          .select('*')
+          .order('day', { ascending: false })
+          .limit(1500),
+      );
+      return rows.map((r) => toSnapshot(r, r.day));
+    });
+  }
+
+  signSnapshotUrls(paths: readonly string[]): Promise<Result<Record<string, string>>> {
+    return attempt(async () => {
+      if (paths.length === 0) return {};
+      const { data, error } = await this.client.storage
+        .from(SNAPSHOT_BUCKET)
+        .createSignedUrls([...paths], 3600);
+      if (error) throw error;
+      const out: Record<string, string> = {};
+      for (const d of data ?? []) if (d.path && d.signedUrl && !d.error) out[d.path] = d.signedUrl;
+      return out;
     });
   }
 

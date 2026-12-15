@@ -3,6 +3,7 @@
   import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
+  import SwapsPage from '@tidepool/ui/components/SwapsPage.svelte';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -98,7 +99,9 @@
         ? 'events'
         : route === '/question'
           ? 'question'
-          : 'home',
+          : route === '/swaps'
+            ? 'swaps'
+            : 'home',
   );
   const home = $derived(page === 'home');
   const next = $derived(nextEvent($sync.events, now));
@@ -138,7 +141,9 @@
             ? t('events.title')
             : page === 'question'
               ? t('question.title')
-              : t('nav.settings')}
+              : page === 'swaps'
+                ? t('swaps.title')
+                : t('nav.settings')}
       </h1>
       <div class="top">
         <Strip
@@ -161,6 +166,10 @@
             notifications={isTauri()}
           />
         </div>
+      {:else if page === 'swaps'}
+        <div class="sheet scroll">
+          <SwapsPage {sync} app={$sync} />
+        </div>
       {:else if page === 'question'}
         <div class="sheet scroll">
           <QuestionPage {sync} app={$sync} />
@@ -180,6 +189,7 @@
           items={[
             { key: '/home', icon: 'home', label: t('nav.home') },
             { key: '/question', icon: 'question', label: t('nav.question') },
+            { key: '/swaps', icon: 'snap', label: t('nav.swaps') },
             { key: '/events', icon: 'calendar', label: t('nav.plans') },
             { key: '/settings', icon: 'settings', label: t('nav.settings') },
           ]}

@@ -8,6 +8,8 @@ import type { PopupViewModel } from './protocol.ts';
 export interface PopupExtras {
   readonly weather: { readonly me: CurrentWeather | null; readonly partner: CurrentWeather | null };
   readonly now: Date;
+  /** Signed thumbnail links the host fetched for today's snapshots. */
+  readonly snapThumbs?: { readonly mine: string | null; readonly theirs: string | null };
 }
 
 const NO_EXTRAS: PopupExtras = { weather: { me: null, partner: null }, now: new Date(0) };
@@ -39,5 +41,15 @@ export function popupViewModel(s: SyncState, extras: PopupExtras = NO_EXTRAS): P
     next: next ? { title: next.title, startsAt: next.startsAt } : null,
     weather: ready ? extras.weather : { me: null, partner: null },
     question: ready ? questionView(s.today, s.pendingAnswer) : null,
+    snap:
+      ready && s.today
+        ? {
+            mine: s.today.mySnapshot !== null,
+            theirs: s.today.partnerSnapped,
+            mineThumb: s.today.mySnapshot ? (extras.snapThumbs?.mine ?? null) : null,
+            // Only once revealed; the server wouldn't sign it earlier anyway.
+            theirsThumb: s.today.partnerSnapshot ? (extras.snapThumbs?.theirs ?? null) : null,
+          }
+        : null,
   };
 }

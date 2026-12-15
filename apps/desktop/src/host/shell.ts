@@ -46,7 +46,15 @@ export function trayStateFor(s: SyncState): TrayState {
   // A dot while your partner has answered today's question and you haven't.
   const t = s.today;
   if (t?.partnerAnswered && !t.myAnswer && !s.pendingAnswer) return 'unread';
+  // And while your partner has sent today's snapshot and you haven't.
+  if (t?.partnerSnapped && !t.mySnapshot) return 'unread';
   return 'idle';
+}
+
+/** Notification text when your partner sends their snapshot. Never includes the photo. */
+export function snapToastText(from: Profile | null): string {
+  const who = AVATAR_EMOJI[from?.avatarId ?? ''] ?? from?.displayName ?? t('app.name');
+  return t('snap.toast', { who });
 }
 
 /** Notification text when your partner answers. Never includes the answer itself. */
@@ -80,7 +88,26 @@ export async function startShell(sync: SyncService): Promise<Shell> {
     me: null,
     partner: null,
   };
-  const vm = () => popupViewModel(state ?? sync.state, { weather, now: new Date() });
+  let snapThumbs: { mine: string | null; theirs: string | null } = { mine: null, theirs: null };
+  let snapKey = '';
+  const vm = () => popupViewModel(state ?? sync.state, { weather, now: new Date(), snapThumbs });
+
+  /** Fetch thumbnail links for today's snapshots when they change, then update the popup. */
+  const refreshSnapThumbs = (s: SyncState) => {
+    const mine = s.today?.mySnapshot?.thumbPath ?? null;
+    const theirs = s.today?.partnerSnapshot?.thumbPath ?? null;
+    const key = `${mine}|${theirs}`;
+    if (key === snapKey) return;
+    snapKey = key;
+    void sync.photoUrls([mine, theirs].filter((p): p is string => p !== null)).then((urls) => {
+      if (snapKey !== key) return;
+      snapThumbs = {
+        mine: mine ? (urls[mine] ?? null) : null,
+        theirs: theirs ? (urls[theirs] ?? null) : null,
+      };
+      void server.push({ t: 'vm:update', vm: vm() });
+    });
+  };
 
   const server = await serveBus(tauriTransport('popup'), async (req) => {
     switch (req.t) {
@@ -130,6 +157,7 @@ export async function startShell(sync: SyncService): Promise<Shell> {
 
   const unsub = sync.subscribe((s) => {
     state = s;
+    refreshSnapThumbs(s);
     void server.push({ t: 'vm:update', vm: vm() });
     refreshTray();
   });
@@ -164,6 +192,17 @@ export async function startShell(sync: SyncService): Promise<Shell> {
       /* notifications unavailable */
     }
   });
+  const offSnaps = sync.onPartnerSnapped((from) => {
+    const me = sync.state.me;
+    const prefs = { ...DEFAULT_NOTIFY, ...me?.notifyPrefs };
+    if (!prefs.snapToast) return;
+    if (inQuietHours(me?.quietHours ?? DEFAULT_QUIET, new Date(), me?.timezone ?? 'UTC')) return;
+    try {
+      sendNotification({ title: t('app.name'), body: snapToastText(from) });
+    } catch {
+      /* notifications unavailable */
+    }
+  });
   const offHearts = sync.onHearts(({ count }) => {
     void server.push({ t: 'heart:in' });
     const prefs = { ...DEFAULT_NOTIFY, ...sync.state.me?.notifyPrefs };
@@ -190,6 +229,7 @@ export async function startShell(sync: SyncService): Promise<Shell> {
       unsub();
       offHearts();
       offAnswers();
+      offSnaps();
       offNav();
       server.stop();
     },

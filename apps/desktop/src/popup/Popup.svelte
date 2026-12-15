@@ -123,6 +123,22 @@
         {heartsIn}
       />
     </div>
+    {#if partner && vm.snap}
+      <button
+        type="button"
+        class="snaps"
+        onclick={() => openMain('swaps')}
+        title={t('swaps.title')}
+      >
+        {#each [{ who: t('popup.snapYou'), sent: vm.snap.mine, thumb: vm.snap.mineThumb, them: false }, { who: partner.displayName, sent: vm.snap.theirs, thumb: vm.snap.theirsThumb, them: true }] as c (c.them)}
+          <span class="chip small" class:them={c.them}>
+            {#if c.thumb}<img src={c.thumb} alt="" />{/if}
+            {c.who}
+            {c.sent ? t('popup.snapDone') : t('popup.snapWaiting')}
+          </span>
+        {/each}
+      </button>
+    {/if}
     {#if partner && vm.question}
       <div class="question">
         <QuestionCard
@@ -186,6 +202,30 @@
   .scene {
     flex: 1;
     min-height: calc(90 * var(--P));
+  }
+  .snaps {
+    display: flex;
+    gap: var(--space-1);
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-image: none;
+    background: none;
+    justify-content: center;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(3 * var(--P));
+    color: var(--accent-strong);
+  }
+  .chip.them {
+    color: var(--partner);
+  }
+  .chip img {
+    width: calc(18 * var(--P));
+    height: calc(24 * var(--P));
+    object-fit: cover;
   }
   .question {
     flex: none;

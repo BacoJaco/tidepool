@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Profile } from '@tidepool/core';
-import { answerToastText, heartToastText, routeHash, tooltipText, trayStateFor } from './shell.ts';
+import {
+  answerToastText,
+  heartToastText,
+  routeHash,
+  snapToastText,
+  tooltipText,
+  trayStateFor,
+} from './shell.ts';
 import type { SyncState } from '@tidepool/core';
 
 describe('tray tooltip', () => {
@@ -38,6 +45,9 @@ describe('daily question on the desktop', () => {
     partnerAnswer: null,
     partnerAnswered: true,
     rolloverAt: '2026-12-12T08:00:00Z',
+    mySnapshot: null,
+    partnerSnapshot: null,
+    partnerSnapped: false,
   };
   const s = { status: 'ready', offline: false, today, pendingAnswer: null } as unknown as SyncState;
 
@@ -48,6 +58,30 @@ describe('daily question on the desktop', () => {
     expect(trayStateFor({ ...s, pendingAnswer: { day: today.day, body: 'A' } })).toBe('idle');
     expect(trayStateFor({ ...s, today: { ...today, partnerAnswered: false } })).toBe('idle');
     expect(trayStateFor({ ...s, offline: true })).toBe('offline');
+  });
+
+  it('also shows the dot while your partner has sent a snapshot and you haven’t', () => {
+    const answered = { id: 'a', createdBy: 'me', body: 'A', createdAt: '' };
+    const quiet = { ...s, today: { ...today, myAnswer: answered } };
+    expect(trayStateFor(quiet)).toBe('idle');
+    const snapped = { ...quiet, today: { ...quiet.today, partnerSnapped: true } };
+    expect(trayStateFor(snapped)).toBe('unread');
+    const snap = {
+      id: 's',
+      day: today.day,
+      createdBy: 'me',
+      storagePath: 'p',
+      thumbPath: 't',
+      width: 1,
+      height: 1,
+      createdAt: '',
+    };
+    expect(trayStateFor({ ...snapped, today: { ...snapped.today, mySnapshot: snap } })).toBe(
+      'idle',
+    );
+    expect(snapToastText({ avatarId: 'turtle', displayName: 'Sam' } as Profile)).toBe(
+      '🐢 sent today’s snapshot',
+    );
   });
 
   it('never puts the answer in the notification', () => {
