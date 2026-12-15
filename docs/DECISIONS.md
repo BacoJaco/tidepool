@@ -159,6 +159,7 @@ Format: context → decision → consequences. Newest last.
 
 - **Decision:** panel colours switch with the phase of day where the viewer lives: light glass and dark text at dawn and day, dark glass and light text at dusk and night. Accent colours stay with each person's character. Contrast of text on the page colour is tested at every phase.
 - **Consequences:** no separate light/dark setting for now; the scene and the panels always agree. A manual override can come with the customization work.
+- **Update:** Settings → Look now offers Follow the time of day (default), Light or Dark, saved in `profiles.theme.ui`. The choice changes only the panels; the beach scene keeps following the real time.
 
 ## ADR-031: Hearts are sent now or not at all
 

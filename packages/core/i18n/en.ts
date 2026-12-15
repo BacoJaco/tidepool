@@ -373,6 +373,12 @@ export const en = {
   'settings.delete.typePrompt': 'Type DELETE to confirm.',
   'settings.delete.confirm': 'Delete forever',
   'settings.character': 'Your character',
+  'settings.look': 'Look',
+  'look.ui': 'Light or dark',
+  'look.ui.auto': 'Follow the time of day',
+  'look.ui.light': 'Light',
+  'look.ui.dark': 'Dark',
+  'look.uiHint': 'Following the time of day makes Tidepool light by day and dark from evening.',
   'settings.fishBall': 'Water ball',
   'settings.fishBallHint':
     'Leave the tidepool and roll around the beach next to your partner in a ball of water. They see it too.',

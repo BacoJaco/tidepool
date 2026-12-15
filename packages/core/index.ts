@@ -36,7 +36,7 @@ export {
   nextLocalTime,
   pauseUntil,
 } from './profile/prefs.ts';
-export { DEFAULT_THEME, parseTheme } from './profile/theme.ts';
+export { DEFAULT_THEME, parseTheme, type UiMode } from './profile/theme.ts';
 export { detectTimezone, listTimezones, isValidTimezone } from './time/timezone.ts';
 export {
   OpenMeteoGeocoder,
