@@ -6,6 +6,7 @@ export default defineConfig({
       'packages/**/*.test.ts',
       'apps/*/src/**/*.test.ts',
       'supabase/functions/_shared/**/*.test.ts',
+      'scripts/**/*.test.ts',
     ],
     environment: 'node',
   },

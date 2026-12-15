@@ -1,5 +1,4 @@
-# Phase 0 CI skeleton (§16.3). Later phases add: pgTAP against local Supabase,
-# Playwright, license check, and the "RLS enabled on all public tables" SQL check.
+# Checks on every push and pull request (§16.3).
 name: CI
 
 on:
@@ -33,6 +32,9 @@ jobs:
       - run: pnpm build
       - name: Popup has no server client
         run: node scripts/check-popup-bundle.mjs
+      # Reads the package lists the build just recorded, and the Windows crates via cargo.
+      - name: Third-party notices up to date, no GPL-family licenses
+        run: node scripts/notices.mjs --check
       - name: pnpm audit
         run: pnpm audit --audit-level high
       # Only reads Cargo.lock, so it runs here (the Windows image lacks tools the installer needs).

@@ -1,8 +1,9 @@
 # Fonts
 
 Bundled locally (no font CDN, §13.3). Each is licensed under the SIL Open Font License 1.1
-(https://openfontlicense.org). The full license texts go into the third-party notices when the
-app is packaged.
+(https://openfontlicense.org). The license texts are `OFL-Jersey.txt` (Jersey 10 and 15) and
+`OFL-Tiny5.txt`, copied from the google/fonts repository; they're included in
+`THIRD_PARTY_NOTICES.md`.
 
 | File             | Font      | Author              | Source                                      |
 | ---------------- | --------- | ------------------- | ------------------------------------------- |

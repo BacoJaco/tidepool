@@ -404,7 +404,7 @@ export const en = {
   'settings.fishBallOff': 'Off',
   'settings.version': 'Version {version}',
   'settings.licenses': 'Open-source licenses',
-  'settings.licensesSoon': 'The full list ships with the installer.',
+  'settings.licensesFailed': 'Couldn’t load the list. Try again after restarting Tidepool.',
 
   'phone.tab.snap': 'Snap',
   'phone.tab.heart': 'Heart',
