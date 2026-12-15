@@ -9,7 +9,8 @@
     "./components/*": "./components/*",
     "./scene/*": "./scene/*",
     "./look/*": "./look/*",
-    "./data/*": "./data/*"
+    "./data/*": "./data/*",
+    "./sound/*": "./sound/*"
   },
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"

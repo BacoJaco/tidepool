@@ -24,7 +24,7 @@ import { serveBus } from '../bus/bus.ts';
 import type { BusErrorCode } from '../bus/protocol.ts';
 import { popupViewModel, type PopupExtras } from '../bus/view-model.ts';
 import { tauriTransport } from '../bus/tauri-transport.ts';
-import { playChime } from './chime.ts';
+import { playChime } from '@tidepool/ui/sound/chime.ts';
 
 type TrayState = 'idle' | 'unread' | 'heart-incoming' | 'offline' | 'paused-backend';
 
@@ -216,7 +216,7 @@ export async function startShell(sync: SyncService): Promise<Shell> {
         /* notifications unavailable */
       }
     }
-    if (prefs.heartSound && first) void playChime();
+    if (prefs.heartSound && first) void playChime(prefs.chime, prefs.volume);
   });
   const offAnswers = sync.onPartnerAnswered(({ from, yourTurn }) => {
     const me = sync.state.me;
