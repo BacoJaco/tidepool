@@ -26,6 +26,7 @@ export class Pwa {
   updateReady = $state(false);
   push: PushStatus = $state('unsupported');
   #registration: ServiceWorkerRegistration | null = null;
+  #started: Promise<void> | null = null;
 
   constructor(
     private readonly sync: () => SyncService,
@@ -39,8 +40,21 @@ export class Pwa {
     );
   }
 
-  async start(): Promise<void> {
+  start(): Promise<void> {
+    this.#started ??= this.#start();
+    return this.#started;
+  }
+
+  async #start(): Promise<void> {
     if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
+    // Signing out stops this phone's notifications, so the next person to sign in here doesn't
+    // get the previous person's (works even if the subscription was saved in an earlier visit).
+    this.sync().onBeforeSignOut(async () => {
+      const sub = await this.#registration?.pushManager.getSubscription();
+      if (!sub) return;
+      await this.sync().deletePushSubscription(sub.endpoint);
+      await sub.unsubscribe().catch(() => false);
+    });
     navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
       const data = e.data as { type?: string; tab?: string } | null;
       if (data?.type === 'open-tab' && data.tab) this.onOpenTab(data.tab);
@@ -150,6 +164,8 @@ export class Pwa {
    * again (the push service may have replaced it). Never asks for permission by itself.
    */
   async resume(): Promise<void> {
+    // The app may be ready before the service worker is registered; wait for it.
+    await this.start();
     const userId = this.sync().state.session?.userId;
     if (!userId || !this.#registration) return;
     if (localStorage.getItem(optInKey(userId)) && Notification.permission === 'granted') {

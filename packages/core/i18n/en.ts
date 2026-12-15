@@ -451,4 +451,6 @@ export const en = {
   'reason.photo_too_big': 'That photo is too big (over 25 MB).',
   'reason.photo_unsupported': 'Please choose a JPG or PNG photo.',
   'reason.already_snapped': 'You already sent today’s snapshot.',
+  'reason.already_answered': 'You already answered today’s question.',
+  'reason.stale_day': 'That question has ended; here’s today’s.',
 } as const;

@@ -65,14 +65,14 @@ isOneToOne: false
                   ]
                 },"daily_prompts": {
                   Row: {
-                    "created_at": string,"day": string,"prompt_id": number,"space_id": string
+                    "activity_at": string | null,"created_at": string,"day": string,"prompt_id": number,"space_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"day": string,"prompt_id": number,"space_id": string
+                    "activity_at"?: string | null,"created_at"?: string,"day": string,"prompt_id": number,"space_id": string
                   }
                   Update: {
-                    "created_at"?: string,"day"?: string,"prompt_id"?: number,"space_id"?: string
+                    "activity_at"?: string | null,"created_at"?: string,"day"?: string,"prompt_id"?: number,"space_id"?: string
                   }
                   Relationships: [
                     {
@@ -324,6 +324,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "invite_code": string,"invite_expires_at": string
             }[]
+                           },
+"save_push_subscription":
+{ Args: { "sub_auth": string,"sub_endpoint": string,"sub_p256dh": string,"sub_user_agent"?: string }; Returns: undefined
                            },
 "set_home_timezone":
 { Args: { "tz": string }; Returns: undefined

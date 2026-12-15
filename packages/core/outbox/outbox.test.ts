@@ -16,7 +16,7 @@ function setup(results: Array<ReturnType<typeof ok> | ReturnType<typeof err>>) {
         return results.shift() ?? ok(undefined);
       },
     },
-    { now: () => clock, random: () => 0.5, uuid: () => `id-${++n}`, onDrop },
+    { now: () => clock, random: () => 0.5, uuid: () => `id-${++n}`, onDrop, schedule: () => {} },
   );
   return { store, sent, onDrop, outbox, tick: (ms: number) => (clock += ms) };
 }
@@ -91,5 +91,25 @@ describe('Outbox', () => {
     await outbox.enqueue('answer', {});
     await outbox.flush();
     expect(seen.at(-1)).toBe(1);
+  });
+
+  it('keeps order: a later item waits while an earlier one is retrying', async () => {
+    const { outbox, sent, tick } = setup([err('server'), ok(undefined), ok(undefined)]);
+    const a = await outbox.enqueue('answer', { n: 1 });
+    tick(1);
+    const b = await outbox.enqueue('answer', { n: 2 });
+    await outbox.flush();
+    expect(sent.map((s) => s.id)).toEqual([a]);
+    tick(60_000);
+    await outbox.flush();
+    expect(sent.map((s) => s.id)).toEqual([a, a, b]);
+  });
+
+  it('drops a conflict with a reason (a different write already there) and reports it', async () => {
+    const { outbox, store, onDrop } = setup([err('conflict', 'already_answered')]);
+    await outbox.enqueue('answer', { body: 'x' });
+    await outbox.flush();
+    expect(store.items.size).toBe(0);
+    expect(onDrop).toHaveBeenCalledOnce();
   });
 });

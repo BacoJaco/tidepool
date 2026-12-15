@@ -291,7 +291,7 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(left.ok && left.value).toEqual([]);
   });
 
-  it('keeps push subscriptions private to their owner', async () => {
+  it('keeps push subscriptions private and hands a phone to whoever signs in there', async () => {
     const { fish, turtle } = await pair();
     const sub = {
       endpoint: `https://push.example.test/${crypto.randomUUID()}`,
@@ -305,13 +305,17 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect((await fish.ds.savePushSubscription(sub)).ok).toBe(true);
     const seen = await turtle.ds.client.from('push_subscriptions').select('id');
     expect(seen.data).toEqual([]);
-    // Turtle can't take over or remove Fish's phone.
-    expect((await turtle.ds.savePushSubscription(sub)).ok).toBe(false);
+    // Turtle can't remove Fish's phone.
     await turtle.ds.deletePushSubscription(sub.endpoint);
     const mine = await fish.ds.client.from('push_subscriptions').select('endpoint');
     expect(mine.data).toEqual([{ endpoint: sub.endpoint }]);
-    expect((await fish.ds.deletePushSubscription(sub.endpoint)).ok).toBe(true);
-    const gone = await fish.ds.client.from('push_subscriptions').select('endpoint');
+    // The same phone, now signed in as Turtle: the endpoint (known only to that phone's push
+    // service) moves to Turtle, so Fish stops being notified there.
+    expect((await turtle.ds.savePushSubscription(sub)).ok).toBe(true);
+    const moved = await fish.ds.client.from('push_subscriptions').select('endpoint');
+    expect(moved.data).toEqual([]);
+    expect((await turtle.ds.deletePushSubscription(sub.endpoint)).ok).toBe(true);
+    const gone = await turtle.ds.client.from('push_subscriptions').select('endpoint');
     expect(gone.data).toEqual([]);
   });
 

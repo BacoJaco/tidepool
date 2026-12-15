@@ -1,5 +1,6 @@
 // Sends phone push notifications. Called only by the database (private.post_notify), with a
-// shared secret, when something happens: { kind, space_id, actor, target, day }.
+// shared secret, when something happens: { kind, space_id, actor, target, day }. The database
+// also calls it hourly with { kind: 'cleanup' } to remove deleted photo files.
 //
 // 1. Check the secret.
 // 2. Find who to tell: your partner (or, for the daily nudge, the target person).
@@ -18,6 +19,7 @@ import {
   shouldPush,
   type PushKind,
 } from '../_shared/push-rules.ts';
+import { drainStorageQueue } from '../_shared/storage-cleanup.ts';
 import { buildPushRequest, type VapidKeys } from '../_shared/webpush.ts';
 
 const url = Deno.env.get('SUPABASE_URL') ?? '';
@@ -45,8 +47,6 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   if (!secret || !sameSecret(req.headers.get('x-tidepool-secret') ?? '', secret))
     return json({ error: 'forbidden' }, 403);
-  if (!vapid.publicKey || !vapid.privateKey || !vapid.subject)
-    return json({ error: 'not_configured' }, 500);
 
   let body: Record<string, unknown>;
   try {
@@ -54,6 +54,16 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'bad_request' }, 400);
   }
+
+  if (body['kind'] === 'cleanup') {
+    const admin = createClient(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    return json({ ok: true, filesRemoved: await drainStorageQueue(admin) });
+  }
+
+  if (!vapid.publicKey || !vapid.privateKey || !vapid.subject)
+    return json({ error: 'not_configured' }, 500);
   const kind = body['kind'] as PushKind;
   const spaceId = body['space_id'];
   const actor = body['actor'];

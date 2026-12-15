@@ -52,11 +52,12 @@ export function createBackend(cfg: BackendConfig): {
   }
   const db = new TidepoolDB();
   // Writes that can wait for the network. Hearts deliberately aren't here (ADR-031).
-  const outbox = new Outbox(new DexieOutboxStore(db), {
-    answer: answerOutboxHandler(ds),
-    bucket: bucketOutboxHandler(ds),
-  });
-  const sync = new SyncService(ds, new DexieSyncCache(db), { outbox });
+  const outbox = new Outbox(
+    new DexieOutboxStore(db),
+    { answer: answerOutboxHandler(ds), bucket: bucketOutboxHandler(ds) },
+    { onDrop: (item, error) => void sync.outboxDropped(item, error) },
+  );
+  const sync: SyncService = new SyncService(ds, new DexieSyncCache(db), { outbox });
   const weather = new WeatherService({
     store: {
       get: async (key) => (await db.kv.get(key))?.value,

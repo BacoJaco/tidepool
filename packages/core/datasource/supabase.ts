@@ -240,7 +240,7 @@ export class SupabaseDataSource implements DataSource {
   readonly #appUrl: string | undefined;
 
   constructor(opts: SupabaseDataSourceOptions) {
-    this.#appUrl = opts.appUrl;
+    this.#appUrl = opts.appUrl?.replace(/\/+$/, '');
     this.client = createClient<Database>(opts.url, opts.anonKey, {
       global: { fetch: pausedAwareFetch },
       auth: {
@@ -306,6 +306,16 @@ export class SupabaseDataSource implements DataSource {
         email,
         this.#appUrl ? { redirectTo: `${this.#appUrl}/reset` } : {},
       );
+      if (error) throw error;
+    });
+  }
+
+  verifyRecoveryLink(tokenHash: string) {
+    return attempt(async () => {
+      const { error } = await this.client.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: 'recovery',
+      });
       if (error) throw error;
     });
   }
@@ -458,7 +468,12 @@ export class SupabaseDataSource implements DataSource {
     });
   }
 
-  async submitAnswer(spaceId: string, body: string, clientId: string): Promise<Result<Answer>> {
+  async submitAnswer(
+    spaceId: string,
+    body: string,
+    clientId: string,
+    day?: string,
+  ): Promise<Result<Answer>> {
     const res = await attempt(async () =>
       toAnswer(
         unwrap(
@@ -469,7 +484,8 @@ export class SupabaseDataSource implements DataSource {
               space_id: spaceId,
               body: body.trim(),
               client_id: clientId,
-              day: '1970-01-01',
+              // 1970-01-01 means "today, whatever that is"; a real day is checked by the server.
+              day: day ?? '1970-01-01',
             })
             .select('*')
             .single(),
@@ -477,21 +493,20 @@ export class SupabaseDataSource implements DataSource {
       ),
     );
     if (res.ok || res.error.code !== 'conflict') return res;
-    // A retry, or already answered today: hand back the stored answer.
-    const session = await this.getSession();
-    return attempt(async () => {
-      const rows = unwrap(
+    // A retry of this same answer: hand back the stored one. Otherwise you'd already answered.
+    const again = await attempt(async () =>
+      unwrap(
         await this.client
           .from('prompt_answers')
           .select('*')
-          .eq('created_by', session?.userId ?? '')
-          .order('created_at', { ascending: false })
+          .eq('space_id', spaceId)
+          .eq('client_id', clientId)
           .limit(1),
-      );
-      const row = rows[0];
-      if (!row) throw { code: 'no_rows' };
-      return toAnswer(row);
-    });
+      ),
+    );
+    if (!again.ok) return again;
+    const row = again.value[0];
+    return row ? ok(toAnswer(row)) : err('conflict', 'already_answered');
   }
 
   listHistory(): Promise<Result<HistoryDay[]>> {
@@ -884,16 +899,14 @@ export class SupabaseDataSource implements DataSource {
 
   savePushSubscription(sub: PushSubscriptionInput): Promise<Result<void>> {
     return attempt(async () => {
+      // Through an RPC: the endpoint may still be registered to whoever used this phone before.
       unwrapMaybe(
-        await this.client.from('push_subscriptions').upsert(
-          {
-            endpoint: sub.endpoint,
-            p256dh: sub.p256dh,
-            auth: sub.auth,
-            user_agent: sub.userAgent.slice(0, 300),
-          },
-          { onConflict: 'endpoint' },
-        ),
+        await this.client.rpc('save_push_subscription', {
+          sub_endpoint: sub.endpoint,
+          sub_p256dh: sub.p256dh,
+          sub_auth: sub.auth,
+          sub_user_agent: sub.userAgent.slice(0, 300),
+        }),
       );
     });
   }
