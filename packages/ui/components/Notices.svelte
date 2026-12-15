@@ -33,11 +33,13 @@
     cursor: pointer;
   }
   pre {
-    max-height: calc(220 * var(--P));
-    overflow: auto;
+    max-height: 50vh;
+    overflow-x: hidden;
+    overflow-y: auto;
     margin: var(--space-1) 0 0;
     padding: var(--space-1);
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
     font-family: var(--font-small);
     font-size: var(--fs-small);
     line-height: var(--lh-small);

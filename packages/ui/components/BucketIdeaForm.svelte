@@ -9,6 +9,7 @@
     type MessageKey,
     type SyncService,
   } from '@tidepool/core';
+  import CharCount from './CharCount.svelte';
 
   let { sync }: { sync: SyncService } = $props();
   const uid = $props.id();
@@ -45,6 +46,7 @@
     placeholder={t('bucket.addHint')}
     required
   />
+  <CharCount value={title} max={MAX_BUCKET_TITLE} />
   <label class="field" for="{uid}-note">{t('bucket.note')} ({t('common.optional')})</label>
   <textarea id="{uid}-note" bind:value={note} rows="2" maxlength="2000"></textarea>
   <fieldset class="lists">

@@ -14,6 +14,7 @@
     type SyncState,
   } from '@tidepool/core';
   import { tick } from 'svelte';
+  import CharCount from './CharCount.svelte';
   import Icon from './Icon.svelte';
 
   let {
@@ -205,6 +206,7 @@
             aria-label="{t('bucket.addHint')}: {catName(cat)}"
           />
           <button type="submit" disabled={!drafts[cat]?.trim()}>{t('bucket.add')}</button>
+          <CharCount value={drafts[cat]} max={MAX_BUCKET_TITLE} />
         </form>
         <ul class="items">
           {#each pending as p (p.id)}
@@ -256,6 +258,7 @@
                     required
                     aria-label={t('book.form.title')}
                   />
+                  <CharCount value={form.title} max={MAX_BUCKET_TITLE} />
                   <label class="field small">
                     {t('bucket.note')}
                     <textarea bind:value={form.note} rows="2" maxlength="2000"></textarea>
@@ -372,6 +375,9 @@
     display: grid;
     grid-template-columns: 1fr auto;
     gap: calc(3 * var(--P));
+  }
+  .addrow :global(.count) {
+    grid-column: 1 / -1;
   }
   .addrow button {
     padding: 0 calc(4 * var(--P)) var(--P);

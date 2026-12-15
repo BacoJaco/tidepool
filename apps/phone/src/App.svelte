@@ -100,7 +100,11 @@
     };
     document.addEventListener('visibilitychange', onResume);
     window.addEventListener('online', onResume);
-    void sync.start();
+    // A password-reset link: sign in with its token first, then drop it from the address bar.
+    void sync.openRecoveryLink(location.search).then((link) => {
+      if (link.ok && link.value) history.replaceState(null, '', '/reset');
+      return sync.start();
+    });
     void pwa.start();
     const offHearts = sync.onHearts(() => (heartsIn += 1));
     const tick = setInterval(() => (now = new Date()), 60_000);
@@ -120,7 +124,11 @@
     glance: 'home',
     settings: 'settings',
   };
-  const ready = $derived($sync.status === 'ready' && !!$sync.me && installSeen);
+  // Paired as Onboarding decides it; before that its cards cover the beach, so no name tags.
+  const paired = $derived(
+    ($sync.space?.memberIds.length ?? 0) >= 2 || $sync.space?.status === 'dissolved',
+  );
+  const ready = $derived($sync.status === 'ready' && !!$sync.me && paired && installSeen);
   // Once signed in, keep this person's push subscription fresh (never prompts).
   const signedInAs = $derived($sync.status === 'ready' ? ($sync.session?.userId ?? null) : null);
   $effect(() => {
@@ -293,7 +301,7 @@
   }
   .sheet {
     position: fixed;
-    top: calc(36 * var(--P) + env(safe-area-inset-top));
+    top: calc(36 * var(--P) + var(--demo-h, 0px) + env(safe-area-inset-top));
     bottom: calc(var(--hit) + 14 * var(--P) + env(safe-area-inset-bottom));
     left: var(--space-1);
     right: var(--space-1);

@@ -46,11 +46,17 @@
       const x = l.x * css.scale;
       let y = l.y * css.scale;
       const { w, h } = tagSize[l.id] ?? { w: 0, h: 0 };
-      for (const p of placed) {
-        const pw = tagSize[p.l.id]?.w ?? 0;
-        const ph = tagSize[p.l.id]?.h ?? 0;
-        if (x < p.x + pw + 2 && p.x < x + w + 2 && y > p.y - h - 2 && y - h < p.y + 2)
-          y = p.y - ph - 2;
+      // Check again after each move: a nudged tag can land on another one.
+      for (let moved = true, tries = 0; moved && tries < placed.length + 1; tries++) {
+        moved = false;
+        for (const p of placed) {
+          const pw = tagSize[p.l.id]?.w ?? 0;
+          const ph = tagSize[p.l.id]?.h ?? 0;
+          if (x < p.x + pw + 2 && p.x < x + w + 2 && y > p.y - ph - 2 && y - h < p.y + 2) {
+            y = p.y - ph - 2;
+            moved = true;
+          }
+        }
       }
       placed.push({ l, x, y });
     }

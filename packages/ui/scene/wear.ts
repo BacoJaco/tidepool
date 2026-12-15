@@ -11,7 +11,8 @@ const PAL: Record<string, string> = {
   r: '#c93d6b', // ribbon shade
   S: '#f3dfa8', // straw
   s: '#c9ad6e', // straw shade
-  B: '#ff6f9a', // hat band
+  B: '#c93d6b', // hat band (dark enough to read at night)
+  K: '#4a3418', // hat outline
   G: '#7ad08a', // leaf
   W: '#ffffff',
 };
@@ -20,9 +21,12 @@ const PAL: Record<string, string> = {
 export const WEAR_ART: Record<AccessoryId, readonly string[]> = {
   flower: ['.P.', 'PYP', '.PG'],
   bow: ['RR.RR', 'RrWrR', 'RR.RR'],
-  sunhat: ['..SSS..', '.sBBBs.', 'SSSSSSS'],
+  sunhat: ['..KKK..', '.KSSSK.', '.KBBBK.', 'KsSSSsK'],
   crown: ['Y.Y.Y', 'YYYYY', 'OYOYO'],
 };
+
+/** Rows an accessory sinks below the anchor: a hat's brim sits on the head, not above it. */
+const SINK: Partial<Record<AccessoryId, number>> = { sunhat: 1 };
 
 /**
  * Where the art's bottom-centre goes, in sprite pixels, for a frame. Follows each sprite's bob.
@@ -62,7 +66,7 @@ export function drawWear(
       if (!c) continue;
       // Position in sprite space, then mirror the whole thing when the sprite is flipped.
       const sx = ax - (aw >> 1) + rx;
-      const sy = ay - (art.length - 1) + ry;
+      const sy = ay + (SINK[id] ?? 0) - (art.length - 1) + ry;
       g.fillStyle = c;
       g.fillRect(x0 + (left ? w - 1 - sx : sx), y0 + sy, 1, 1);
     }

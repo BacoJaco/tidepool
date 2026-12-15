@@ -221,9 +221,13 @@
     grid-template-columns: 3fr 2fr;
     gap: var(--space-1);
   }
+  /* Form actions: full width like Profile's Save; a Cancel beside it gets the same size. */
   .row {
     display: flex;
     gap: var(--space-1);
+  }
+  .row button {
+    flex: 1;
   }
   .list {
     list-style: none;

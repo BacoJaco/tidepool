@@ -53,7 +53,13 @@
       </span>
     {/each}
   </button>
-  <p class="small status" class:error={failed} class:muted={!failed} role="status">
+  <p
+    class="small status"
+    class:glass={!big && (status || tally)}
+    class:error={failed}
+    class:muted={!failed}
+    role="status"
+  >
     {#if status}
       {status}
     {:else if tally}
@@ -81,7 +87,11 @@
   .status {
     margin: 0;
     min-height: var(--lh-small);
+    max-width: calc(100vw - 2 * var(--space-2));
     text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .burst {
     position: absolute;
