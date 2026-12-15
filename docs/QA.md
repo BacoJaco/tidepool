@@ -8,4 +8,7 @@ Run on the installed build. Fill in per release.
 - [ ] Autostart launches hidden to tray (phase 3)
 - [ ] Sleep/resume triggers full refresh (phase 3)
 - [ ] Toasts show branded identity in installed build (phase 4)
-- [ ] Usable at 100% / 150% / 200% scaling (phase 10)
+- [ ] Usable at 100% / 150% / 200% scaling (phase 10). Checked in the browser at 480×360 (about a 960×720 window at 200%): every page fits the width and scrolls clear of the section bar.
+- [ ] With Windows "Animation effects" off, the beach stops moving straight away and no bubbles show
+- [ ] Settings → Look → Light at night (and Dark by day): panel text stays easy to read
+- [ ] Heart chimes: each one previews from Settings and the volume slider changes it

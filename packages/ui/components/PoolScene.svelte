@@ -153,8 +153,10 @@
   }
 
   onMount(() => {
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    engine = new PoolEngine(cv, { reducedMotion, onLabels: (l) => (labels = l) });
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    engine = new PoolEngine(cv, { reducedMotion: motion.matches, onLabels: (l) => (labels = l) });
+    const onMotion = () => engine?.setReducedMotion(motion.matches);
+    motion.addEventListener('change', onMotion);
     engine.setState({ actors, phase, season, weather, shells, bubbles });
     fit();
     engine.start();
@@ -162,6 +164,7 @@
     ro.observe(box);
     const minute = setInterval(() => (now = new Date()), 60_000);
     return () => {
+      motion.removeEventListener('change', onMotion);
       ro.disconnect();
       clearInterval(minute);
       engine?.stop();
