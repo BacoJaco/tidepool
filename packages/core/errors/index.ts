@@ -3,7 +3,22 @@ import { hasMessage, t } from '../i18n/index.ts';
 
 /** Raw server errors never reach the UI; they are mapped to one of these codes. */
 export type AppErrorCode =
-  'offline' | 'auth' | 'forbidden' | 'conflict' | 'rate_limited' | 'server' | 'validation';
+  | 'offline'
+  /** The Supabase project is paused (free projects sleep after a week without use). */
+  | 'paused'
+  | 'auth'
+  | 'forbidden'
+  | 'conflict'
+  | 'rate_limited'
+  | 'server'
+  | 'validation';
+
+/**
+ * Supabase answers HTTP 540 for a paused project. The data source's fetch throws this message so
+ * every client (database, auth, storage, functions) reports it the same way.
+ */
+export const SERVER_PAUSED = 'tidepool:server-paused';
+export const PAUSED_STATUS = 540;
 
 /** Finer-grained reasons the UI may react to. Each has a `reason.*` string. */
 export type AppErrorReason =
@@ -97,6 +112,9 @@ function looksOffline(e: unknown): boolean {
  * network to a user-safe AppError. Never forwards raw server text.
  */
 export function toAppError(e: unknown): AppError {
+  const text = e instanceof Error ? e.message : isRecord(e) ? String(e['message'] ?? '') : '';
+  if (text.includes(SERVER_PAUSED) || (isRecord(e) && e['status'] === PAUSED_STATUS))
+    return appError('paused');
   if (looksOffline(e)) return appError('offline');
   if (!isRecord(e)) return appError('server');
 

@@ -4,7 +4,15 @@ import {
   type SupabaseClient,
   type SupportedStorage,
 } from '@supabase/supabase-js';
-import { attempt, err, ok, toAppError, type Result } from '../errors/index.ts';
+import {
+  attempt,
+  err,
+  ok,
+  PAUSED_STATUS,
+  SERVER_PAUSED,
+  toAppError,
+  type Result,
+} from '../errors/index.ts';
 import { parseNotifyPrefs, parseQuietHours } from '../profile/prefs.ts';
 import { parseTheme } from '../profile/theme.ts';
 import type { Database } from '../types/db.ts';
@@ -219,6 +227,13 @@ function unwrapMaybe<R extends SbResult>(res: R): R['data'] {
   return res.data;
 }
 
+/** fetch, except a paused project (HTTP 540) becomes an error every client reports as `paused`. */
+export const pausedAwareFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  if (res.status === PAUSED_STATUS) throw new Error(SERVER_PAUSED);
+  return res;
+};
+
 export class SupabaseDataSource implements DataSource {
   /** Exposed for integration tests and future features; UI code must not use it. */
   readonly client: SupabaseClient<Database>;
@@ -227,6 +242,7 @@ export class SupabaseDataSource implements DataSource {
   constructor(opts: SupabaseDataSourceOptions) {
     this.#appUrl = opts.appUrl;
     this.client = createClient<Database>(opts.url, opts.anonKey, {
+      global: { fetch: pausedAwareFetch },
       auth: {
         storageKey: AUTH_STORAGE_KEY,
         persistSession: true,

@@ -31,8 +31,13 @@
   <div class="screen">
     <Card>
       <div class="stack" role="alert">
-        <h2>{t('status.unavailable.title')}</h2>
-        <p class="muted">{t('status.unavailable.body')}</p>
+        {#if app.error?.code === 'paused'}
+          <h2>{t('status.paused.title')}</h2>
+          <p class="muted">{t('status.paused')}</p>
+        {:else}
+          <h2>{t('status.unavailable.title')}</h2>
+          <p class="muted">{t('status.unavailable.body')}</p>
+        {/if}
         <button type="button" onclick={() => sync.refreshAll()}>{t('common.retry')}</button>
       </div>
     </Card>
@@ -65,7 +70,9 @@
     </button>
   </footer>
 {:else}
-  {#if app.offline}<p class="notice banner" role="status">{t('status.offline')}</p>{/if}
+  {#if app.error?.code === 'paused'}
+    <p class="notice banner" role="status">{t('status.paused')}</p>
+  {:else if app.offline}<p class="notice banner" role="status">{t('status.offline')}</p>{/if}
   {#if app.space?.status === 'dissolved'}
     <p class="notice banner" role="status">{t('status.dissolved')}</p>
   {/if}
