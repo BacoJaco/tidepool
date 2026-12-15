@@ -20,6 +20,9 @@ export const en = {
   'status.unavailable.body':
     "Check your connection. If it keeps happening, Tidepool's server may be sleeping: open the Supabase dashboard to resume it.",
   'status.offline': "You're offline. Showing what was saved on this device.",
+  'status.paused':
+    "Tidepool's server is sleeping. Open the Supabase dashboard and resume the project; everything you saved is still there.",
+  'status.paused.title': "Tidepool's server is sleeping",
   'status.dissolved':
     'Your partner left this space. You can still read your shared history, but nothing new can be added. Leave the space in Settings to start a new one.',
 
@@ -418,6 +421,8 @@ export const en = {
   'avatar.turtle': 'Turtle',
 
   'error.offline': "You're offline. Try again when you're back.",
+  'error.paused':
+    "Tidepool's server is sleeping. Resume it in the Supabase dashboard, then try again.",
   'error.auth': 'Please sign in again.',
   'error.forbidden': "You don't have access to that.",
   'error.conflict': 'That already happened.',

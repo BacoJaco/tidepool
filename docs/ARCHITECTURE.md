@@ -35,6 +35,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 - `createBackend()` wires `DataSource` → `SyncService` + Dexie cache + outbox. Apps hold one instance (desktop: host window only).
 - `SyncService` is a Svelte store (`$sync`). It renders cached data first, refetches everything on sign-in, focus, network return, realtime reconnect and every 10 minutes, and treats realtime events only as "refetch" signals (debounced 250 ms).
 - Sign-out and account deletion wipe the local cache; a different user signing in on the same PC never sees the previous person's cached data.
+- A paused Supabase project (free projects sleep after about a week without use) answers HTTP 540. The data source's `fetch` turns that into a `paused` error for every client. The app then shows "Tidepool's server is sleeping" with how to resume it, the tray shows its "!" icon, and answers, bucket items and queued changes wait in the outbox instead of being dropped.
 
 ## Beach scene
 

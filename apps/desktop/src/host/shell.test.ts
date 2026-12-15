@@ -58,6 +58,8 @@ describe('daily question on the desktop', () => {
     expect(trayStateFor({ ...s, pendingAnswer: { day: today.day, body: 'A' } })).toBe('idle');
     expect(trayStateFor({ ...s, today: { ...today, partnerAnswered: false } })).toBe('idle');
     expect(trayStateFor({ ...s, offline: true })).toBe('offline');
+    const paused = { code: 'paused', message: '' } as const;
+    expect(trayStateFor({ ...s, offline: false, error: paused })).toBe('paused-backend');
   });
 
   it('also shows the dot while your partner has sent a snapshot and you haven’t', () => {

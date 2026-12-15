@@ -74,6 +74,16 @@ describe('Outbox', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('keeps everything queued, in order, while the server is asleep', async () => {
+    const { outbox, sent, store, onDrop } = setup([err('paused')]);
+    await outbox.enqueue('answer', { n: 1 });
+    await outbox.enqueue('answer', { n: 2 });
+    await outbox.flush();
+    expect(sent).toHaveLength(1);
+    expect(store.items.size).toBe(2);
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
   it('publishes the pending count', async () => {
     const { outbox } = setup([err('offline')]);
     const seen: number[] = [];
