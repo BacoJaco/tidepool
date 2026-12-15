@@ -1,2 +1,5 @@
 # False positive: a throwaway password in an integration test (now generated at runtime).
 1fbe7542a20b5b5584171796db407090b284d1ee:packages/core/integration/accounts.int.test.ts:generic-api-key:55
+# False positives: RFC 8291's published example push values in tests (since renamed or generated).
+e98b67c65a49a8f5e6702d247a92d6712a985bb7:supabase/functions/_shared/webpush.test.ts:generic-api-key:69
+e98b67c65a49a8f5e6702d247a92d6712a985bb7:packages/core/integration/accounts.int.test.ts:generic-api-key:300

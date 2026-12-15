@@ -2,6 +2,7 @@ import type { SyncState } from '@tidepool/core';
 import { nextEvent } from '@tidepool/core/countdown';
 import type { CurrentWeather } from '@tidepool/core/weather';
 import { heartsToday } from '@tidepool/core/hearts';
+import { DEFAULT_NOTIFY, isPaused } from '@tidepool/core/prefs';
 import { questionView } from '@tidepool/ui/data/question.ts';
 import type { PopupViewModel } from './protocol.ts';
 
@@ -54,6 +55,7 @@ export function popupViewModel(s: SyncState, extras: PopupExtras = NO_EXTRAS): P
           }
         : null,
     idea: ready ? ideaOf(s, extras.ideaId ?? null) : null,
+    paused: !!s.me && isPaused({ ...DEFAULT_NOTIFY, ...s.me.notifyPrefs }, extras.now),
   };
 }
 

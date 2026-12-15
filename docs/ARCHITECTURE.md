@@ -13,7 +13,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 | Phone PWA           | `apps/phone`             | Onboarding, install guide, password reset, tabs (Glance dashboard with latest memories, Snap, Question, Heart, Memory, Idea or Plan under Add), settings                                                                            |
 | Core                | `packages/core`          | `DataSource` (+ Supabase and fake versions), errors, i18n, Dexie cache, outbox, `SyncService`, timezone and geocoding helpers                                                                                                       |
 | UI                  | `packages/ui`            | Pixel look (`look/`, `tokens/base.css`, bundled fonts), beach scene, shared screens (auth, profile, pairing, settings, onboarding gate), status strip, icon menu                                                                    |
-| Supabase            | `supabase/`              | Folders only (phase 1)                                                                                                                                                                                                              |
+| Supabase            | `supabase/`              | Migrations, pgTAP tests, Edge Functions `delete-account` and `notify`                                                                                                                                                               |
 
 ## Rules
 
@@ -87,6 +87,16 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 - `packages/core/images/cache.ts` keeps downloaded photos in Cache Storage, keyed by bucket and path (never the signed URL, which changes). Photos never change once uploaded, so a cached copy is always right. Opening the scrapbook again shows photos with no network.
 - The cache is cleared on sign-out and when a different account signs in. Where Cache Storage isn't available, the signed URL is used directly.
+
+## Notifications
+
+- Choices live on the profile (`notify_prefs`, `quiet_hours`), so both devices follow them: desktop toasts/chime/tray per event, phone push per event (memory on, bucket list off by default), an optional daily reminder time, quiet hours, and a pause (1 hour, or until quiet hours end tomorrow; also from the popup's bell).
+- Desktop: the host shows toasts itself while running (`host/shell.ts`). Quiet hours and pauses silence toasts and the chime; the tray still updates. The daily reminder fires once a day within five minutes of the chosen time if today's question is unanswered.
+- Phone push: inserts into `pings`, `prompt_answers`, `snapshots`, `scrapbook_entries` and a bucket item being checked off call `private.post_notify`, which posts `{kind, space_id, actor, target, day}` to the `notify` Edge Function through `pg_net` with a shared secret. Nothing is sent until `private.settings` has the function's URL and secret. A `pg_cron` job checks for due daily reminders every 5 minutes.
+- `notify` (`supabase/functions/notify`) finds the partner (or the reminder's person), applies `shouldPush` (per-kind switch, quiet hours, pause; `_shared/push-rules.ts`, checked against the app's prefs parsing in tests), and sends a content-free message ("🐟 is thinking of you") to each of their subscriptions. 404/410 removes a subscription. Messages carry a tag, so repeats replace each other.
+- Web Push is done with WebCrypto only (`_shared/webpush.ts`): RFC 8291 aes128gcm encryption (tested byte-for-byte against the RFC's example) and RFC 8292 VAPID.
+- Phone service worker (`apps/phone/src/sw.ts`, built to `/sw.js` with the list of built files): keeps the app shell offline, shows pushes, opens the right tab on tap (`?tab=` or a message to the open app), and resubscribes on `pushsubscriptionchange`. A new version waits until the app's "Reload" banner is tapped. Not registered in development.
+- Turning notifications on is only offered in the installed app (iOS and Android require it) and asks for permission from the tap. The subscription is saved per person and refreshed on each start; signing out deletes it so the next person on that phone doesn't get the previous person's notifications.
 
 ## Hearts
 

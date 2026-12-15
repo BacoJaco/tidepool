@@ -12,6 +12,7 @@ export type BusRequest =
   | { t: 'question:draftSet'; day: string; body: string }
   | { t: 'ping:send' }
   | { t: 'bucket:shuffle' }
+  | { t: 'notify:pause'; until: 'hour' | 'tomorrow' | 'off' }
   | { t: 'window:openMain'; route?: string };
 
 /** Who is on screen. Profiles only: never a session, token or email. */
@@ -36,6 +37,8 @@ export interface PopupViewModel {
   } | null;
   /** A bucket-list idea for tonight (the host picks it; Shuffle asks for another). */
   readonly idea: { readonly title: string } | null;
+  /** Notifications are paused (the footer bell offers Resume). */
+  readonly paused: boolean;
 }
 
 export type BusEvent =

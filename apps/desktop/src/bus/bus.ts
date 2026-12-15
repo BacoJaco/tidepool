@@ -47,6 +47,11 @@ export function parseRequest(raw: unknown): BusEnvelope<BusRequest> | null {
       if (typeof body !== 'string' || body.length > 2000) return null;
       return { t: 'question:draftSet', day, body, requestId };
     }
+    case 'notify:pause': {
+      const until = raw['until'];
+      if (until !== 'hour' && until !== 'tomorrow' && until !== 'off') return null;
+      return { t: 'notify:pause', until, requestId };
+    }
     case 'window:openMain': {
       const route = raw['route'];
       if (route === undefined) return { t: 'window:openMain', requestId };

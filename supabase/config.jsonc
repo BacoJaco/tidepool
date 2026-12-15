@@ -465,6 +465,11 @@
     // },
   },
 
+  // Called by the database with a shared secret (private.post_notify), not by a signed-in user.
+  "functions": {
+    "notify": { "verify_jwt": false },
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

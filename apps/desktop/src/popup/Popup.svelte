@@ -57,6 +57,12 @@
     } else unreachable = true;
   }
 
+  let pauseMenu = $state(false);
+  async function pause(until: 'hour' | 'tomorrow' | 'off') {
+    pauseMenu = false;
+    await bus?.request({ t: 'notify:pause', until });
+  }
+
   async function shuffle() {
     await bus?.request({ t: 'bucket:shuffle' });
   }
@@ -176,8 +182,26 @@
     {#if vm.offline}<p class="muted small offline">{t('popup.offline')}</p>{/if}
   {/if}
 
+  {#if pauseMenu}
+    <div class="pausemenu" role="group" aria-label={t('notify.pause')}>
+      <button type="button" onclick={() => pause('hour')}>{t('notify.pauseHour')}</button>
+      <button type="button" onclick={() => pause('tomorrow')}>{t('notify.pauseTomorrow')}</button>
+    </div>
+  {/if}
   <footer>
     <button class="primary" onclick={() => openMain()}>{t('popup.open')}</button>
+    {#if vm && vm.status !== 'signedOut'}
+      <button
+        class="icon"
+        class:on={vm.paused}
+        title={vm.paused ? t('popup.resume') : t('popup.pause')}
+        aria-label={vm.paused ? t('popup.resume') : t('popup.pause')}
+        aria-expanded={vm.paused ? undefined : pauseMenu}
+        onclick={() => (vm?.paused ? pause('off') : (pauseMenu = !pauseMenu))}
+      >
+        <Icon name={vm.paused ? 'sleep' : 'bell'} />
+      </button>
+    {/if}
     <button
       class="icon"
       title={t('popup.settings')}
@@ -279,6 +303,14 @@
   }
   .offline {
     margin: 0;
+  }
+  .pausemenu {
+    display: flex;
+    gap: var(--space-1);
+    justify-content: flex-end;
+  }
+  .icon.on {
+    color: var(--accent-strong);
   }
   footer {
     display: flex;

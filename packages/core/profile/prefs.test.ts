@@ -5,6 +5,8 @@ import {
   inQuietHours,
   parseNotifyPrefs,
   parseQuietHours,
+  isPaused,
+  nextLocalTime,
 } from './prefs.ts';
 
 describe('notification prefs', () => {
@@ -48,5 +50,30 @@ describe('inQuietHours', () => {
     expect(inQuietHours({ start: '08:00', end: '08:00' }, at('2026-12-10T08:00:00Z'), 'UTC')).toBe(
       false,
     );
+  });
+});
+
+describe('pause helpers', () => {
+  it('finds the next local wall-clock time, across midnight and DST', () => {
+    const la = 'America/Los_Angeles';
+    // 12:00 in LA → 08:00 tomorrow.
+    expect(nextLocalTime('08:00', la, new Date('2026-12-14T20:00:00Z')).toISOString()).toBe(
+      '2026-12-15T16:00:00.000Z',
+    );
+    // 02:00 in LA → 08:00 the same day.
+    expect(nextLocalTime('08:00', la, new Date('2026-12-14T10:00:00Z')).toISOString()).toBe(
+      '2026-12-14T16:00:00.000Z',
+    );
+    // The night clocks go forward (8 March 2026): 08:00 PDT is 15:00 UTC.
+    expect(nextLocalTime('08:00', la, new Date('2026-03-08T06:00:00Z')).toISOString()).toBe(
+      '2026-03-08T15:00:00.000Z',
+    );
+  });
+
+  it('is paused only until the stored time', () => {
+    const p = { pausedUntil: '2026-12-14T21:00:00Z' };
+    expect(isPaused(p, new Date('2026-12-14T20:59:00Z'))).toBe(true);
+    expect(isPaused(p, new Date('2026-12-14T21:00:00Z'))).toBe(false);
+    expect(isPaused({ pausedUntil: null }, new Date())).toBe(false);
   });
 });

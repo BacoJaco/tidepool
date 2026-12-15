@@ -35,6 +35,7 @@ import type {
   BucketInput,
   BucketItem,
   BucketPatch,
+  PushSubscriptionInput,
 } from './types.ts';
 import { BUCKET_CATEGORIES } from './types.ts';
 
@@ -862,6 +863,28 @@ export class SupabaseDataSource implements DataSource {
   deleteBucketItem(id: string): Promise<Result<void>> {
     return attempt(async () => {
       unwrapMaybe(await this.client.from('bucket_items').delete().eq('id', id));
+    });
+  }
+
+  savePushSubscription(sub: PushSubscriptionInput): Promise<Result<void>> {
+    return attempt(async () => {
+      unwrapMaybe(
+        await this.client.from('push_subscriptions').upsert(
+          {
+            endpoint: sub.endpoint,
+            p256dh: sub.p256dh,
+            auth: sub.auth,
+            user_agent: sub.userAgent.slice(0, 300),
+          },
+          { onConflict: 'endpoint' },
+        ),
+      );
+    });
+  }
+
+  deletePushSubscription(endpoint: string): Promise<Result<void>> {
+    return attempt(async () => {
+      unwrapMaybe(await this.client.from('push_subscriptions').delete().eq('endpoint', endpoint));
     });
   }
 

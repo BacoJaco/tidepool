@@ -5,6 +5,7 @@ import type {
   BucketItem,
   BucketPatch,
   PendingBucketItem,
+  PushSubscriptionInput,
   DataSource,
   Answer,
   EventInput,
@@ -199,6 +200,7 @@ export class SyncService {
   /** Files waiting to upload, by upload key (kept for retries). */
   readonly #uploadFiles = new Map<string, File | Blob>();
   #uploading: Promise<void> | null = null;
+  #pushEndpoint: string | null = null;
   #rolloverTimer: ReturnType<typeof setTimeout> | null = null;
   readonly #debounceMs: number;
   readonly #safetyIntervalMs: number;
@@ -314,7 +316,25 @@ export class SyncService {
     return this.ds.updatePassword(password);
   }
 
+  /**
+   * Remember this phone's push subscription for the signed-in person. Signing out removes it,
+   * so the next person on this phone doesn't get the previous person's notifications.
+   */
+  async savePushSubscription(sub: PushSubscriptionInput): Promise<Result<void>> {
+    const res = await this.ds.savePushSubscription(sub);
+    if (res.ok) this.#pushEndpoint = sub.endpoint;
+    return res;
+  }
+
+  async deletePushSubscription(endpoint: string): Promise<Result<void>> {
+    const res = await this.ds.deletePushSubscription(endpoint);
+    if (res.ok && this.#pushEndpoint === endpoint) this.#pushEndpoint = null;
+    return res;
+  }
+
   async signOut(scope: 'local' | 'global' = 'local'): Promise<Result<void>> {
+    if (this.#pushEndpoint) await this.ds.deletePushSubscription(this.#pushEndpoint);
+    this.#pushEndpoint = null;
     const res = await this.ds.signOut(scope);
     // Local data goes even if the server call failed (e.g. offline).
     await this.#toSignedOut();

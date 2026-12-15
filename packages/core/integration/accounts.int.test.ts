@@ -6,6 +6,7 @@ import { createClient, type SupportedStorage } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { SupabaseDataSource } from '../datasource/supabase.ts';
 import { hasExif } from '../images/photo.ts';
+import { DEFAULT_NOTIFY } from '../profile/prefs.ts';
 
 // Node global; core's tsconfig deliberately has no Node types.
 declare const process: { env: Record<string, string | undefined> };
@@ -290,6 +291,39 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(left.ok && left.value).toEqual([]);
   });
 
+  it('keeps push subscriptions private to their owner', async () => {
+    const { fish, turtle } = await pair();
+    const sub = {
+      endpoint: `https://push.example.test/${crypto.randomUUID()}`,
+      p256dh:
+        'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+      auth: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))),
+      userAgent: 'test',
+    };
+    expect((await fish.ds.savePushSubscription(sub)).ok).toBe(true);
+    // Saving again (e.g. on every app start) just refreshes it.
+    expect((await fish.ds.savePushSubscription(sub)).ok).toBe(true);
+    const seen = await turtle.ds.client.from('push_subscriptions').select('id');
+    expect(seen.data).toEqual([]);
+    // Turtle can't take over or remove Fish's phone.
+    expect((await turtle.ds.savePushSubscription(sub)).ok).toBe(false);
+    await turtle.ds.deletePushSubscription(sub.endpoint);
+    const mine = await fish.ds.client.from('push_subscriptions').select('endpoint');
+    expect(mine.data).toEqual([{ endpoint: sub.endpoint }]);
+    expect((await fish.ds.deletePushSubscription(sub.endpoint)).ok).toBe(true);
+    const gone = await fish.ds.client.from('push_subscriptions').select('endpoint');
+    expect(gone.data).toEqual([]);
+  });
+
+  it('answers only database calls that carry the notify secret', async () => {
+    const res = await fetch(`${url}/functions/v1/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-tidepool-secret': 'wrong' },
+      body: JSON.stringify({ kind: 'heart', space_id: crypto.randomUUID(), actor: null }),
+    });
+    expect(res.status).toBe(403);
+  });
+
   it('sends hearts, shares events and keeps notification choices', async () => {
     const { fish, turtle, spaceId } = await pair();
     const since = new Date(Date.now() - 60_000).toISOString();
@@ -322,16 +356,11 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     const saved = await fish.ds.saveProfile({
       ...PROFILE,
       displayName: 'Fish',
-      notifyPrefs: {
-        heartToast: true,
-        heartSound: false,
-        heartTray: true,
-        answerToast: true,
-        snapToast: true,
-      },
+      notifyPrefs: { ...DEFAULT_NOTIFY, heartSound: false, nudgeAt: '19:30' },
       quietHours: { start: '22:00', end: '07:30' },
     });
     expect(saved.ok && saved.value.notifyPrefs?.heartSound).toBe(false);
+    expect(saved.ok && saved.value.notifyPrefs?.nudgeAt).toBe('19:30');
     expect(saved.ok && saved.value.quietHours).toEqual({ start: '22:00', end: '07:30' });
   });
 

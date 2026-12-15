@@ -1,22 +1,46 @@
 <script lang="ts">
-  // What happens on this computer when a heart arrives, and quiet hours. Stored on the profile.
+  // Notification choices, stored on the profile so every device follows them: what this
+  // computer (toasts, chime, tray) or phone (push) does per event, the daily reminder, quiet
+  // hours and pausing.
   import {
     DEFAULT_NOTIFY,
     DEFAULT_QUIET,
+    isPaused,
+    pauseUntil,
     t,
     type MessageKey,
     type NotifyPrefs,
     type SyncService,
     type SyncState,
   } from '@tidepool/core';
+  import type { Snippet } from 'svelte';
 
-  let { sync, app }: { sync: SyncService; app: SyncState } = $props();
+  let {
+    sync,
+    app,
+    channel = 'desktop',
+    pushControl,
+  }: {
+    sync: SyncService;
+    app: SyncState;
+    channel?: 'desktop' | 'phone';
+    /** The phone's on/off control for this device, shown first. */
+    pushControl?: Snippet | undefined;
+  } = $props();
 
   const prefs = $derived({ ...DEFAULT_NOTIFY, ...app.me?.notifyPrefs });
   const quiet = $derived(app.me?.quietHours ?? DEFAULT_QUIET);
+  const tz = $derived(app.me?.timezone ?? 'UTC');
 
   let busy = $state(false);
   let error = $state('');
+  // Re-check the pause once a minute so it ends on screen too.
+  let now = $state(new Date());
+  $effect(() => {
+    const id = setInterval(() => (now = new Date()), 60_000);
+    return () => clearInterval(id);
+  });
+  const paused = $derived(isPaused(prefs, now));
 
   async function save(patch: Parameters<SyncService['saveNotify']>[0]) {
     busy = true;
@@ -26,12 +50,39 @@
     if (!res.ok) error = res.error.message;
   }
 
-  const TOGGLES: readonly (keyof NotifyPrefs)[] = ['heartToast', 'heartSound', 'heartTray'];
-  const ANSWER_TOGGLES: readonly (keyof NotifyPrefs)[] = ['answerToast'];
-  const SNAP_TOGGLES: readonly (keyof NotifyPrefs)[] = ['snapToast'];
+  function pause(kind: 'hour' | 'tomorrow' | null) {
+    now = new Date();
+    void save({ prefs: { pausedUntil: pauseUntil(kind, quiet, tz, now) } });
+  }
+
+  const pausedText = $derived(
+    prefs.pausedUntil
+      ? new Intl.DateTimeFormat(undefined, {
+          weekday: 'short',
+          hour: 'numeric',
+          minute: '2-digit',
+        }).format(new Date(prefs.pausedUntil))
+      : '',
+  );
+
+  type Toggle = {
+    [K in keyof NotifyPrefs]: NotifyPrefs[K] extends boolean ? K : never;
+  }[keyof NotifyPrefs];
+  const DESKTOP: readonly { group: MessageKey; keys: readonly Toggle[] }[] = [
+    { group: 'notify.hearts', keys: ['heartToast', 'heartSound', 'heartTray'] },
+    { group: 'notify.answers', keys: ['answerToast'] },
+    { group: 'notify.snaps', keys: ['snapToast'] },
+  ];
+  const PHONE: readonly { group: MessageKey; keys: readonly Toggle[] }[] = [
+    {
+      group: 'notify.phone',
+      keys: ['heartPush', 'answerPush', 'snapPush', 'memoryPush', 'bucketPush'],
+    },
+  ];
+  const groups = $derived(channel === 'phone' ? PHONE : DESKTOP);
 </script>
 
-{#snippet toggle(key: keyof NotifyPrefs)}
+{#snippet toggle(key: Toggle)}
   <div class="row">
     <p class="text" id="notify-{key}">{t(`notify.${key}` as MessageKey)}</p>
     <button
@@ -49,14 +100,51 @@
 
 <section class="stack" aria-labelledby="notify-h">
   <h2 id="notify-h">{t('settings.notifications')}</h2>
-  <p class="group">{t('notify.hearts')}</p>
-  {#each TOGGLES as key (key)}{@render toggle(key)}{/each}
+  {@render pushControl?.()}
 
-  <p class="group rule">{t('notify.answers')}</p>
-  {#each ANSWER_TOGGLES as key (key)}{@render toggle(key)}{/each}
+  {#each groups as g, i (g.group)}
+    <p class="group" class:rule={i > 0 || pushControl}>{t(g.group)}</p>
+    {#each g.keys as key (key)}{@render toggle(key)}{/each}
+  {/each}
 
-  <p class="group rule">{t('notify.snaps')}</p>
-  {#each SNAP_TOGGLES as key (key)}{@render toggle(key)}{/each}
+  <p class="group rule">{t('notify.nudge')}</p>
+  <div class="row">
+    <p class="text" id="notify-nudge">{t('notify.nudgeAt')}</p>
+    {#if prefs.nudgeAt}
+      <input
+        type="time"
+        value={prefs.nudgeAt}
+        disabled={busy}
+        aria-labelledby="notify-nudge"
+        onchange={(e) => save({ prefs: { nudgeAt: e.currentTarget.value || prefs.nudgeAt } })}
+      />
+    {/if}
+    <button
+      class:primary={prefs.nudgeAt !== null}
+      role="switch"
+      aria-checked={prefs.nudgeAt !== null}
+      aria-labelledby="notify-nudge"
+      disabled={busy}
+      onclick={() => save({ prefs: { nudgeAt: prefs.nudgeAt ? null : '19:00' } })}
+    >
+      {prefs.nudgeAt ? t('notify.on') : t('notify.off')}
+    </button>
+  </div>
+  <p class="muted small">{t('notify.nudgeHint')}</p>
+
+  <p class="group rule">{t('notify.pause')}</p>
+  {#if paused}
+    <div class="row">
+      <p class="text small" role="status">{t('notify.pausedUntil', { time: pausedText })}</p>
+      <button disabled={busy} onclick={() => pause(null)}>{t('notify.resume')}</button>
+    </div>
+  {:else}
+    <div class="row wrap">
+      <button disabled={busy} onclick={() => pause('hour')}>{t('notify.pauseHour')}</button>
+      <button disabled={busy} onclick={() => pause('tomorrow')}>{t('notify.pauseTomorrow')}</button>
+    </div>
+  {/if}
+  <p class="muted small">{t('notify.pauseHint')}</p>
 
   <p class="group rule">{t('notify.quiet')}</p>
   <div class="row times">
@@ -79,7 +167,9 @@
       />
     </label>
   </div>
-  <p class="muted small">{t('notify.quietHint')}</p>
+  <p class="muted small">
+    {channel === 'phone' ? t('notify.quietHintPhone') : t('notify.quietHint')}
+  </p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
 
@@ -88,6 +178,9 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
+  }
+  .row.wrap {
+    flex-wrap: wrap;
   }
   .text {
     flex: 1;
@@ -98,6 +191,9 @@
   }
   button {
     min-width: calc(48 * var(--P));
+  }
+  input[type='time'] {
+    width: auto;
   }
   .group {
     margin: 0;
