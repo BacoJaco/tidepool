@@ -95,6 +95,31 @@ jobs:
           node scripts/ci-supabase-env.mjs "$RUNNER_TEMP/sb.json" >> "$GITHUB_ENV"
       - name: Integration tests (app code against local Supabase)
         run: pnpm exec vitest run packages/core/integration
+      # The same commands the weekly backup runs, against the local stack.
+      - name: Backup dumps work
+        run: |
+          set -euo pipefail
+          db=$(node -e "const s=require(process.argv[1]);console.log(s.DB_URL||s.db_url)" "$RUNNER_TEMP/sb.json")
+          cd "$RUNNER_TEMP"
+          pnpm --dir "$GITHUB_WORKSPACE" exec supabase db dump --remote="$db" --role-only -f "$RUNNER_TEMP/roles.sql"
+          pnpm --dir "$GITHUB_WORKSPACE" exec supabase db dump --remote="$db" -f "$RUNNER_TEMP/schema.sql"
+          pnpm --dir "$GITHUB_WORKSPACE" exec supabase db dump --remote="$db" --data-only --use-copy -f "$RUNNER_TEMP/data.sql"
+          grep -q 'CREATE TABLE.*public.profiles' "$RUNNER_TEMP/schema.sql"
+          grep -q 'COPY.*public.profiles' "$RUNNER_TEMP/data.sql"
+      - name: Photo backup and restore round trip
+        env:
+          SUPABASE_URL: ${{ env.TIDEPOOL_IT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ env.TIDEPOOL_IT_SERVICE_KEY }}
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/photos-in"
+          out="$RUNNER_TEMP/photos-out"
+          mkdir -p "$src/snapshots/backup-test/2026-12-01" "$src/scrapbook/backup-test/e1"
+          head -c 2048 /dev/urandom > "$src/snapshots/backup-test/2026-12-01/a.jpg"
+          head -c 4096 /dev/urandom > "$src/scrapbook/backup-test/e1/b.jpg"
+          node scripts/storage-backup.mjs restore "$src"
+          node scripts/storage-backup.mjs backup "$out"
+          cd "$src" && find . -type f -exec cmp {} "$out/{}" \;
       - name: Generated DB types are up to date
         run: |
           pnpm exec supabase gen types typescript > packages/core/types/db.ts
