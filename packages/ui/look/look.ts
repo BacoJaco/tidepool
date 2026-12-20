@@ -2,7 +2,9 @@
 // outline, highlight and shadow, tinted by the time of day (light glass by day, dark at night),
 // and buttons in your character's colour.
 
-import { KIND_ACCENT, type Kind } from '../scene/sprites.ts';
+import type { AvatarDesign } from '@tidepool/core';
+import { ON_ACCENT } from '../scene/avatar.ts';
+import { accentFor, type Kind } from '../scene/sprites.ts';
 import type { Phase } from '../scene/time.ts';
 
 export interface Glass {
@@ -114,11 +116,12 @@ export function lookVars(
   me: Kind,
   partner: Kind,
   scene: Phase = phase,
+  designs: { readonly me?: AvatarDesign | null; readonly partner?: AvatarDesign | null } = {},
 ): Record<string, string> {
   const base = GLASS[phase];
   const g = base.light === GLASS[scene].light ? base : { ...base, glass: base.panel };
-  const a = KIND_ACCENT[me];
-  const b = KIND_ACCENT[partner];
+  const a = accentFor(me, designs.me);
+  const b = accentFor(partner, designs.partner);
   return {
     '--frame': frameURL({ o: g.o, h: g.hi, f: g.glass, s: g.sh }),
     '--panel-frame': frameURL({ o: g.o, h: g.hi, f: g.panel, s: g.sh }),
@@ -132,7 +135,7 @@ export function lookVars(
     '--rule': g.rule,
     '--accent': a.a,
     '--accent-strong': g.light ? a.d : a.a,
-    '--on-accent': '#241634',
+    '--on-accent': ON_ACCENT,
     '--partner': b.s,
     '--partner-soft': `color-mix(in srgb, ${b.a} ${g.light ? 45 : 35}%, transparent)`,
     'color-scheme': g.light ? 'light' : 'dark',

@@ -12,6 +12,7 @@
 - **Keep a scrapbook.** Photos, notes and tags from your time together.
 - **Share a bucket list.** Video dates, the next visit, games, someday. Finished ideas can become memories.
 - **Count down to the next visit.** It stays at the top of the beach, next to both of your local times and weather.
+- **Make your character yours.** Recolour it, paint on it, dress it up, and keep up to five looks to switch between. Your partner sees it too.
 
 The beach follows your day. It gets dark when you do, changes with the seasons, and rains or snows when it does outside.
 

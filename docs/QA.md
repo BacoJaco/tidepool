@@ -11,6 +11,7 @@ Run on the installed build. Fill in per release.
 - [ ] Usable at 100% / 150% / 200% scaling (phase 10). Checked in the browser at 480×360 (about a 960×720 window at 200%): every page fits the width and scrolls clear of the section bar.
 - [ ] With Windows "Animation effects" off, the beach stops moving straight away and no bubbles show
 - [ ] Settings → Look → Light at night (and Dark by day): panel text stays easy to read
+- [ ] Settings → Your character: recolour and paint, save to a slot, wear another slot; the beach and your partner's screen show the new look within a few seconds
 - [ ] Heart chimes: each one previews from Settings and the volume slider changes it
 - [ ] Settings → Account → Download my data: the Save dialog opens, the ZIP opens in Explorer, and photos and `data.json` are inside
 - [ ] On the phone, Download my data opens the share sheet (iPhone) or downloads the ZIP (Android)

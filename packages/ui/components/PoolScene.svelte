@@ -3,7 +3,7 @@
   import { t } from '@tidepool/core/i18n';
   import { onMount, untrack } from 'svelte';
   import { PoolEngine, type LabelPos, type SceneActor } from '../scene/engine.ts';
-  import { KIND_ACCENT, type Kind } from '../scene/sprites.ts';
+  import { accentFor, type Kind } from '../scene/sprites.ts';
   import { isAsleep, phaseAt, seasonAt, type Weather } from '../scene/time.ts';
 
   let {
@@ -77,6 +77,7 @@
         ball: kind === 'fish' && p.theme?.fishBall === true,
         asleep: !mine && isAsleep(now, p.timezone, p.sleepStart, p.sleepEnd),
         accessory: p.theme?.accessory ?? null,
+        design: p.theme?.avatar ?? null,
       });
     }
     return out;
@@ -96,7 +97,10 @@
     if (l.state === 'hiding') return t('scene.hiding', { name });
     return name;
   };
-  const kindById = (id: string) => actors.find((a) => a.id === id)?.kind ?? 'turtle';
+  const accentById = (id: string) => {
+    const a = actors.find((x) => x.id === id);
+    return accentFor(a?.kind ?? 'turtle', a?.design);
+  };
 
   const description = $derived(
     [
@@ -202,7 +206,7 @@
         }
         style:left="{x}px"
         style:top="{y}px"
-        style:--c={KIND_ACCENT[kindById(l.id)].s}
+        style:--c={accentById(l.id).s}
       >
         {tagText(l)}
       </span>

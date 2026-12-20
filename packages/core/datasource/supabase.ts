@@ -15,7 +15,7 @@ import {
 } from '../errors/index.ts';
 import { parseNotifyPrefs, parseQuietHours } from '../profile/prefs.ts';
 import { parseTheme } from '../profile/theme.ts';
-import type { Database } from '../types/db.ts';
+import type { Database, Json } from '../types/db.ts';
 import type {
   Avatar,
   Answer,
@@ -365,7 +365,14 @@ export class SupabaseDataSource implements DataSource {
               sleep_start: input.sleepStart,
               sleep_end: input.sleepEnd,
               temp_unit: input.tempUnit,
-              ...(input.theme ? { theme: { ...parseTheme(input.theme) } } : {}),
+              // A plain JSON copy: the theme's readonly lists and records aren't `Json` to the type checker.
+              ...(input.theme
+                ? {
+                    theme: JSON.parse(JSON.stringify(parseTheme(input.theme))) as {
+                      [k: string]: Json;
+                    },
+                  }
+                : {}),
               ...(input.notifyPrefs ? { notify_prefs: { ...input.notifyPrefs } } : {}),
               ...(input.quietHours ? { quiet_hours: { ...input.quietHours } } : {}),
             },

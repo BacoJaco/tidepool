@@ -1,7 +1,9 @@
 // Original pixel art, drawn in code: the fish, the turtle, and the props of the beach.
 // Flat tones with hard edges and a dark coloured outline on every object.
 
-import { ell, hs, lit, mix, spr, t4, type SetPx } from './util.ts';
+import { colourOf, type AvatarDesign } from '@tidepool/core';
+import { accentFrom, designFor, mainColour, paintShift, type Accent } from './avatar.ts';
+import { canvas, ctx2d, ell, hs, lit, mix, spr, t4, type SetPx } from './util.ts';
 
 export type Kind = 'fish' | 'turtle';
 export type Expr = 'open' | 'blink' | 'happy' | 'shock' | 'sleep';
@@ -16,6 +18,12 @@ export const KIND_ACCENT: Record<Kind, { a: string; s: string; l: string; d: str
   fish: { a: '#f6a5c0', s: '#e57ca2', l: '#ffdbe7', d: '#8c3a5a' },
   turtle: { a: '#a98bff', s: '#8a66ff', l: '#e1d7ff', d: '#3f2c8f' },
 };
+
+/** Button and tag colours for a character, following its main colour if you changed it. */
+export function accentFor(kind: Kind, d?: AvatarDesign | null): Accent {
+  const main = mainColour(kind, d);
+  return main === KIND_COLOUR[kind] ? KIND_ACCENT[kind] : accentFrom(main);
+}
 
 const ramp4 = (c: string): string[] => [
   mix(c, '#2a1838', 0.36),
@@ -52,8 +60,7 @@ function face(set: SetPx, ex: number, ey: number, expr: Expr, iris: string): voi
 }
 
 /** A round pink fish with a fan tail; frames 0–3 wag the tail and bob. 21×15. */
-function paintFish(f: number, expr: Expr): HTMLCanvasElement {
-  const body = KIND_COLOUR.fish;
+function paintFish(f: number, expr: Expr, body: string): HTMLCanvasElement {
   const F = ramp4(body);
   const belly = mix(body, '#ffffff', 0.84);
   const belly2 = mix(body, '#ffffff', 0.62);
@@ -125,11 +132,17 @@ const LIFTS: readonly (readonly [number, number])[] = [
 ];
 
 /** A purple-shelled turtle with a big green head; frames 0–3 waddle. 28×20. */
-function paintTurtle(f: number, expr: Expr, tuck: boolean): HTMLCanvasElement {
-  const SH = ramp4(KIND_COLOUR.turtle);
-  const SK = ramp4('#58b086');
-  const SL = lineOf('#58b086');
-  const CL = lineOf(KIND_COLOUR.turtle);
+function paintTurtle(
+  f: number,
+  expr: Expr,
+  tuck: boolean,
+  shell: string,
+  skin: string,
+): HTMLCanvasElement {
+  const SH = ramp4(shell);
+  const SK = ramp4(skin);
+  const SL = lineOf(skin);
+  const CL = lineOf(shell);
   return spr(
     28,
     20,
@@ -197,11 +210,54 @@ function paintTurtle(f: number, expr: Expr, tuck: boolean): HTMLCanvasElement {
 }
 
 const SPRITES = new Map<string, HTMLCanvasElement>();
-export function sprite(kind: Kind, frame: number, expr: Expr, tuck = false): HTMLCanvasElement {
-  const key = `${kind}${frame & 3}${expr}${tuck}`;
+const KEYS = new WeakMap<AvatarDesign, string>();
+const keyOf = (d: AvatarDesign | null): string => {
+  if (!d) return '';
+  let k = KEYS.get(d);
+  if (k === undefined) KEYS.set(d, (k = JSON.stringify([d.colours, d.paint])));
+  return k;
+};
+
+/** The character without paint, in its own or your colours. */
+function base(kind: Kind, f: number, expr: Expr, tuck: boolean, d: AvatarDesign | null) {
+  return kind === 'fish'
+    ? paintFish(f, expr, colourOf(d, 'body'))
+    : paintTurtle(f, expr, tuck, colourOf(d, 'shell'), colourOf(d, 'skin'));
+}
+
+/** Painted pixels go on top, moved with the frame's bob, and only where the body is. */
+function withPaint(cv: HTMLCanvasElement, kind: Kind, f: number, tuck: boolean, d: AvatarDesign) {
+  const out = canvas(cv.width, cv.height);
+  const g = ctx2d(out);
+  g.drawImage(cv, 0, 0);
+  const alpha = ctx2d(cv).getImageData(0, 0, cv.width, cv.height).data;
+  const dy = paintShift(kind, f, tuck);
+  for (const [k, c] of Object.entries(d.paint)) {
+    const [px, py] = k.split(',').map(Number) as [number, number];
+    const y = py + dy;
+    if (px >= cv.width || y < 0 || y >= cv.height || !alpha[(y * cv.width + px) * 4 + 3]) continue;
+    g.fillStyle = c;
+    g.fillRect(px, y, 1, 1);
+  }
+  return out;
+}
+
+export function sprite(
+  kind: Kind,
+  frame: number,
+  expr: Expr,
+  tuck = false,
+  design?: AvatarDesign | null,
+): HTMLCanvasElement {
+  const d = designFor(kind, design);
+  const f = frame & 3;
+  const key = `${kind}${f}${expr}${tuck}${keyOf(d)}`;
   let cv = SPRITES.get(key);
   if (!cv) {
-    cv = kind === 'fish' ? paintFish(frame & 3, expr) : paintTurtle(frame & 3, expr, tuck);
+    // Editing makes a new design with every stroke; don't keep every one of them around.
+    if (SPRITES.size > 600) SPRITES.clear();
+    cv = base(kind, f, expr, tuck, d);
+    if (d && Object.keys(d.paint).length) cv = withPaint(cv, kind, f, tuck, d);
     SPRITES.set(key, cv);
   }
   return cv;
