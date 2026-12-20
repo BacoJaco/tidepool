@@ -1,7 +1,7 @@
 {
   "name": "@tidepool/core",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "exports": {
     ".": "./index.ts",
@@ -11,7 +11,8 @@
     "./weather": "./weather/forecast.ts",
     "./hearts": "./hearts/hearts.ts",
     "./bucket": "./bucket/bucket.ts",
-    "./prefs": "./profile/prefs.ts"
+    "./prefs": "./profile/prefs.ts",
+    "./avatar": "./profile/avatar.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

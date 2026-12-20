@@ -254,3 +254,9 @@ Format: context → decision → consequences. Newest last.
 - **Context:** one art pixel was one screen pixel, rounded down, so at 125% display scaling everything drew at 80% of its intended size.
 - **Decision:** on the PC an art pixel is about 1.25 CSS px, rounded to a quarter of a screen pixel. Sign-in and setup are drawn 1.25 times larger, on phones too. Ctrl and +/- move through 75%, 100%, 125%, 150% and 175%, and Ctrl+0 resets. The zoom is kept per device in localStorage, held down where the window is too small, and the tray popup's window grows with it (`popup_set_zoom`).
 - **Consequences:** text edges land between screen pixels at some sizes, which is slightly softer but reads better than tiny crisp text.
+
+## ADR-047: Your own character, with five saved looks
+
+- **Context:** the design mockup had an avatar editor (recolour the character, paint pixels on it) that the app never got; only the fish/turtle choice and the unlockable accessories (ADR-040) were built.
+- **Decision:** a "Your character" settings tab for both characters. You recolour the fish's body or the turtle's shell and skin (swatches or any colour) and paint single pixels on the character. Paint is stored on the first frame facing right, moves with each frame's bob, and is drawn only where the body is, so nothing floats when the turtle tucks in. Buttons and name tags follow your main colour, nudged lighter or darker until text on them stays readable. Up to five looks (colours, paint and accessory) are kept in slots. Everything lives in `profiles.theme` (`avatar`, `saved`), so no database change; a look made for the other character is kept but can't be worn until you switch back. Accessories moved here from the Look tab.
+- **Consequences:** a new character sprite needs paint that fits its shape; designs for the old shape are still stored but may land in odd places. Painted pixels sit on top of the face, so painting over an eye hides its blinks.

@@ -45,6 +45,22 @@ export {
   keepsakes,
   type AccessoryId,
 } from './profile/accessories.ts';
+export {
+  AVATAR_PARTS,
+  DEFAULT_COLOURS,
+  MAX_SAVED,
+  PAINT_H,
+  PAINT_W,
+  colourOf,
+  isColour,
+  isPlain,
+  paintKey,
+  parseDesign,
+  type AvatarDesign,
+  type AvatarPart,
+  type CharacterKind,
+  type SavedLook,
+} from './profile/avatar.ts';
 export { detectTimezone, listTimezones, isValidTimezone } from './time/timezone.ts';
 export {
   OpenMeteoGeocoder,

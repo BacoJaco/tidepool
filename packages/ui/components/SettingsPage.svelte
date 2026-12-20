@@ -51,9 +51,7 @@
     [
       { id: 'profile', label: t('settings.profile'), icon: 'heart' },
       { id: 'look', label: t('settings.look'), icon: 'sun' },
-      app.me?.avatarId === 'fish'
-        ? { id: 'character', label: t('settings.character'), icon: 'shell' }
-        : null,
+      { id: 'character', label: t('settings.character'), icon: 'shell' },
       notifications ? { id: 'notify', label: t('settings.notifications'), icon: 'bell' } : null,
       extra ? { id: 'extra', label: extraLabel, icon: 'home' } : null,
       { id: 'account', label: t('settings.account'), icon: 'settings' },
@@ -62,7 +60,7 @@
   );
 
   let chosen: SectionId = $state('profile');
-  // A section can disappear (e.g. Character after switching to the turtle); fall back to Profile.
+  // A section can disappear (e.g. This PC outside the desktop app); fall back to Profile.
   const current = $derived(sections.some((s) => s.id === chosen) ? chosen : 'profile');
 
   /** Arrow keys move between tabs, as in any tab list. */

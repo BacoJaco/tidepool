@@ -75,6 +75,7 @@
       mine,
       kind(partner, mine === 'fish' ? 'turtle' : 'fish'),
       scene,
+      { me: me?.theme?.avatar ?? null, partner: partner?.theme?.avatar ?? null },
     );
     applyLook(document.documentElement, vars);
     document

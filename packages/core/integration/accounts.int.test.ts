@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { SupabaseDataSource } from '../datasource/supabase.ts';
 import { hasExif } from '../images/photo.ts';
 import { DEFAULT_NOTIFY } from '../profile/prefs.ts';
+import { DEFAULT_THEME } from '../profile/theme.ts';
 
 // Node global; core's tsconfig deliberately has no Node types.
 declare const process: { env: Record<string, string | undefined> };
@@ -377,13 +378,35 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     const themed = await fish.ds.saveProfile({
       ...PROFILE,
       displayName: 'Fish',
-      theme: { fishBall: true, ui: 'dark', bubbles: false, accessory: 'bow' },
+      theme: {
+        ...DEFAULT_THEME,
+        fishBall: true,
+        ui: 'dark',
+        bubbles: false,
+        accessory: 'bow',
+        avatar: { kind: 'fish', colours: { body: '#4fb0c8' }, paint: { '12,6': '#ffffff' } },
+        saved: [
+          null,
+          { kind: 'fish', colours: {}, paint: {}, accessory: 'flower' },
+          null,
+          null,
+          null,
+        ],
+      },
     });
     expect(themed.ok && themed.value.theme).toEqual({
       fishBall: true,
       ui: 'dark',
       bubbles: false,
       accessory: 'bow',
+      avatar: { kind: 'fish', colours: { body: '#4fb0c8' }, paint: { '12,6': '#ffffff' } },
+      saved: [
+        null,
+        { kind: 'fish', colours: {}, paint: {}, accessory: 'flower' },
+        null,
+        null,
+        null,
+      ],
     });
   });
 

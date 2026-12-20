@@ -1,8 +1,8 @@
 // Draws the living scene into a small canvas every frame: water, light, weather and the two
 // characters. Framework-free; PoolScene.svelte owns the canvas and feeds it state.
 
-import type { AccessoryId } from '@tidepool/core';
-import { heart, KIND_ACCENT, sprite, type Expr, type Kind } from './sprites.ts';
+import type { AccessoryId, AvatarDesign } from '@tidepool/core';
+import { accentFor, heart, sprite, type Expr, type Kind } from './sprites.ts';
 import type { Phase, Season, Weather } from './time.ts';
 import { canvas, clamp, ctx2d, ell, hs } from './util.ts';
 import { drawWear } from './wear.ts';
@@ -18,6 +18,8 @@ export interface SceneActor {
   readonly asleep: boolean;
   /** Something the character wears (unlocked by the two of you over time). */
   readonly accessory?: AccessoryId | null;
+  /** Colours and painted pixels the person chose for their character. */
+  readonly design?: AvatarDesign | null;
 }
 
 export interface SceneState {
@@ -391,7 +393,7 @@ export class PoolEngine {
     {
       const [fx, fy] = world.flag;
       const partner = s.actors.find((a) => !a.me) ?? s.actors[0];
-      const c = KIND_ACCENT[partner?.kind ?? 'turtle'];
+      const c = accentFor(partner?.kind ?? 'turtle', partner?.design);
       const fr = this.#still ? 0 : Math.floor(t * (s.weather === 'wind' ? 8 : 3)) % 3;
       g.fillStyle = '#5a3a24';
       g.fillRect(fx, fy - 9, 1, 9);
@@ -546,7 +548,7 @@ export class PoolEngine {
 
     const drawTurtle = (e: (typeof sandy)[number]) => {
       const fr = frame(e.a, 5, e.a.asleep || e.tuck);
-      const cv = sprite('turtle', fr, expr(e.a, e.i), e.tuck);
+      const cv = sprite('turtle', fr, expr(e.a, e.i), e.tuck, e.a.design);
       const x0 = Math.round(e.x - cv.width / 2);
       const y0 = Math.round(e.y - cv.height) + hop(e.a);
       shadow(e.x - 1, e.y - 1, 10, 2, '#4a2e3a', 0.28);
@@ -574,7 +576,7 @@ export class PoolEngine {
     const drawBall = (e: (typeof sandy)[number]) => {
       const R = BALL_R;
       const fr = frame(e.a, 6, e.a.asleep);
-      const cv = sprite('fish', fr, expr(e.a, e.i));
+      const cv = sprite('fish', fr, expr(e.a, e.i), false, e.a.design);
       const cx = Math.round(e.x);
       const cy = Math.round(e.y) - R + hop(e.a);
       const inR = (x: number, y: number, r: number) => x * x + y * y <= r * r + r * 0.8;
@@ -661,7 +663,7 @@ export class PoolEngine {
 
     for (const e of swimmers) {
       const fr = frame(e.a, 6, e.a.asleep);
-      const cv = sprite('fish', fr, expr(e.a, e.i));
+      const cv = sprite('fish', fr, expr(e.a, e.i), false, e.a.design);
       const x0 = Math.round(e.x - cv.width / 2);
       const y0 = Math.round(e.y - cv.height / 2) + hop(e.a);
       shadow(e.x, e.y + 6, 6, 1.5, paletteFor(s.season, s.weather).pool[0]!, 0.6);
