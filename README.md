@@ -73,4 +73,4 @@ The first time, one of you picks **Create space** and sends the code. The other 
 
 ## License
 
-All rights reserved (see [LICENSE](LICENSE)). The code is public to read, not to reuse. Third-party parts keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+All rights reserved (see [LICENSE](LICENSE)). The code is public to read, not to reuse. Third-party parts keep their own licenses, listed in [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).

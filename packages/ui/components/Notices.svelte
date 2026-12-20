@@ -8,7 +8,7 @@
   async function load(e: Event) {
     if (!(e.currentTarget as HTMLDetailsElement).open || text) return;
     try {
-      text = (await import('../../../THIRD_PARTY_NOTICES.md?raw')).default;
+      text = (await import('../../../docs/THIRD_PARTY_NOTICES.md?raw')).default;
     } catch {
       failed = true;
     }

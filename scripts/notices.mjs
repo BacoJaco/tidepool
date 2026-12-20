@@ -13,7 +13,7 @@ import { CACHE } from './bundled-packages.mjs';
 import { permissive, WEAK_COPYLEFT } from './spdx.mjs';
 
 const ROOT = join(dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
-const OUT = join(ROOT, 'THIRD_PARTY_NOTICES.md');
+const OUT = join(ROOT, 'docs', 'THIRD_PARTY_NOTICES.md');
 const TAURI = join(ROOT, 'apps', 'desktop', 'src-tauri');
 const TARGET = 'x86_64-pc-windows-msvc';
 
