@@ -128,6 +128,12 @@
   const paired = $derived(
     ($sync.space?.memberIds.length ?? 0) >= 2 || $sync.space?.status === 'dissolved',
   );
+  // Sign-in, profile, pairing and a new password are drawn larger.
+  const setup = $derived(
+    resetting ||
+      $sync.status === 'signedOut' ||
+      ($sync.status === 'ready' && (!$sync.me || !paired)),
+  );
   const ready = $derived($sync.status === 'ready' && !!$sync.me && paired && installSeen);
   // Once signed in, keep this person's push subscription fresh (never prompts).
   const signedInAs = $derived($sync.status === 'ready' ? ($sync.session?.userId ?? null) : null);
@@ -155,7 +161,7 @@
   </div>
 {/snippet}
 
-<Look me={$sync.me} partner={$sync.partner} />
+<Look me={$sync.me} partner={$sync.partner} size={1} {setup} />
 
 <div class="backdrop">
   <PoolScene

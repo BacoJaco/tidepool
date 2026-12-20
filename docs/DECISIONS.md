@@ -248,3 +248,9 @@ Format: context → decision → consequences. Newest last.
   - Deleted photo files are removed hourly by `notify` (`{kind:'cleanup'}`, scheduled through pg_cron).
   - The reset-password email links to `/reset?token_hash=…`, which the app verifies itself, so the link works on any device. PKCE links only work in the browser that asked for them.
 - **Consequences:** the hosted project needs the reset email template pasted in once (docs/GOING_LIVE.md). The endpoint handover relies on endpoints being unguessable, which push services guarantee.
+
+## ADR-046: Larger interface, with zoom
+
+- **Context:** one art pixel was one screen pixel, rounded down, so at 125% display scaling everything drew at 80% of its intended size.
+- **Decision:** on the PC an art pixel is about 1.25 CSS px, rounded to a quarter of a screen pixel. Sign-in and setup are drawn 1.25 times larger, on phones too. Ctrl and +/- move through 75%, 100%, 125%, 150% and 175%, and Ctrl+0 resets. The zoom is kept per device in localStorage, held down where the window is too small, and the tray popup's window grows with it (`popup_set_zoom`).
+- **Consequences:** text edges land between screen pixels at some sizes, which is slightly softer but reads better than tiny crisp text.

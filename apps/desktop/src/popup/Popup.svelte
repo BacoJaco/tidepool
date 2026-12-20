@@ -102,7 +102,7 @@
   });
 </script>
 
-<Look me={vm?.me ?? null} partner={vm?.partner ?? null} />
+<Look me={vm?.me ?? null} partner={vm?.partner ?? null} fit={[380, 560]} />
 
 <main class="panel">
   {#if unreachable}

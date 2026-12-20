@@ -10,6 +10,7 @@
     "allow-secure-store-delete",
     "allow-tray-set-state",
     "allow-tray-set-tooltip",
+    "allow-popup-set-zoom",
     "allow-open-main",
     "allow-app-quit",
     "autostart:allow-enable",
