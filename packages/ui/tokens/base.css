@@ -1,5 +1,5 @@
 /* The pixel look (§13), ported from docs/design/tidepool-mockup.html.
-   Everything is drawn on one pixel grid (--P CSS px per art pixel, about one screen pixel), with
+   Everything is drawn on one pixel grid (--P CSS px per art pixel, set by Look.svelte from the display scaling and zoom), with
    grid-true pixel fonts:
    Jersey 10 for text, Jersey 15 for headings, Tiny5 for small print. Colours, frames and the
    light/dark switch come from look/look.ts (applyLook), which follows the time of day; the
@@ -24,7 +24,7 @@
 :root {
   --P: 1px;
   /* Smallest click target: compact with a mouse, finger-sized on touch screens. */
-  --hit: 30px;
+  --hit: max(30px, calc(28 * var(--P)));
   --space-1: calc(6 * var(--P));
   --space-2: calc(10 * var(--P));
   --space-3: calc(16 * var(--P));
@@ -60,7 +60,7 @@
 }
 @media (pointer: coarse) {
   :root {
-    --hit: 44px;
+    --hit: max(44px, calc(28 * var(--P)));
   }
 }
 :root[data-light='true'] {

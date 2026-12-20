@@ -78,6 +78,7 @@ pub fn run() {
             commands::secure_store_delete,
             commands::tray_set_state,
             commands::tray_set_tooltip,
+            commands::popup_set_zoom,
             commands::open_main,
             commands::app_quit,
         ])

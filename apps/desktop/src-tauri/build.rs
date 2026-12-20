@@ -8,6 +8,7 @@ fn main() {
             "secure_store_delete",
             "tray_set_state",
             "tray_set_tooltip",
+            "popup_set_zoom",
             "open_main",
             "app_quit",
         ]),

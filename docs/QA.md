@@ -17,3 +17,4 @@ Run on the installed build. Fill in per release.
 - [ ] Clean install on a fresh Windows user account: SmartScreen shows More info → Run anyway, no admin prompt, the app starts in the tray, sign-in and pairing work
 - [ ] Installing a newer version over an older one keeps the sign-in and settings
 - [ ] Settings → About shows the version from the release tag
+- [ ] Ctrl and +/- resize the interface in five steps, Ctrl+0 resets, the size survives a restart, and the tray popup opens at a matching size

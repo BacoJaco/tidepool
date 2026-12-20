@@ -77,16 +77,22 @@ it('centres icons on the 12×12 grid', () => {
 });
 
 describe('pixelSize', () => {
-  it('lands on whole screen pixels at common scalings', () => {
+  it('stays close to the size asked for at any display scaling, never under one screen pixel', () => {
     for (const dpr of [1, 1.25, 1.5, 1.75, 2, 2.5, 3]) {
-      const p = pixelSize(dpr);
-      expect(Number.isInteger(Math.round(p * dpr * 1000) / 1000)).toBe(true);
-      expect(p * dpr).toBeGreaterThanOrEqual(2);
+      const p = pixelSize(dpr, 1.25);
+      expect(Number.isInteger(Math.round(p * dpr * 4000) / 1000)).toBe(true);
+      expect(Math.abs(p - 1.25)).toBeLessThanOrEqual(0.125);
     }
-    expect(pixelSize(1)).toBe(2);
-    expect(pixelSize(1.25)).toBeCloseTo(2.4);
-    expect(pixelSize(1, 1)).toBe(1);
-    expect(pixelSize(1.25, 1)).toBeCloseTo(0.8);
+    expect(pixelSize(1.25, 1.25)).toBeCloseTo(1.2);
     expect(pixelSize(3, 1)).toBe(1);
+    expect(pixelSize(1, 0.5)).toBe(1);
+  });
+
+  it('is held down in small windows', () => {
+    expect(pixelSize(1, 2.5, 1100, 750)).toBe(2.5);
+    expect(pixelSize(1, 2.5, 600, 750)).toBe(2);
+    expect(pixelSize(1, 2.5, 1100, 420)).toBe(1.5);
+    expect(pixelSize(1, 1.25, 200, 200)).toBe(1);
+    expect(pixelSize(1, 2.5, 760, 1120, [380, 560])).toBe(2);
   });
 });

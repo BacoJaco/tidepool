@@ -59,6 +59,7 @@ The first time, one of you picks **Create space** and sends the code. The other 
 
 ## Good to know
 
+- **Too small or too big?** On Windows, hold **Ctrl** and press **+** or **-** to resize everything. **Ctrl+0** goes back to normal.
 - **It works offline.** You can read recent things, and answers and bucket-list ideas you write are sent when you're back online.
 - **"The server is sleeping."** Free servers pause after about a week without use. Whoever runs yours can wake it from the Supabase dashboard; what you wrote waits until then.
 - **Your data.** There are no ads, tracking or read receipts, and notifications never include what you wrote. [Everything stored, and why](docs/PRIVACY.md). Save a copy any time in **Settings → Account → Download my data**.

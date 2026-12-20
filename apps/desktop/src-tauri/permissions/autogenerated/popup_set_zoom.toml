@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-popup-set-zoom"
+description = "Enables the popup_set_zoom command without any pre-configured scope."
+commands.allow = ["popup_set_zoom"]
+
+[[permission]]
+identifier = "deny-popup-set-zoom"
+description = "Denies the popup_set_zoom command without any pre-configured scope."
+commands.deny = ["popup_set_zoom"]

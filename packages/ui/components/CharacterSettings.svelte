@@ -51,6 +51,6 @@
     margin: 0;
   }
   button {
-    min-width: 72px;
+    min-width: calc(60 * var(--P));
   }
 </style>

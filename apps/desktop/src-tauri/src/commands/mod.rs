@@ -44,6 +44,12 @@ pub fn tray_set_tooltip(app: AppHandle, text: String) -> Result<(), AppError> {
     tray::set_tooltip(&app, &text)
 }
 
+/// The interface zoom chosen in the main window; the popup opens at a matching size.
+#[tauri::command]
+pub fn popup_set_zoom(app: AppHandle, zoom: f64) {
+    windows::set_popup_zoom(&app, zoom);
+}
+
 #[tauri::command]
 pub fn open_main(app: AppHandle, route: Option<String>) -> Result<(), AppError> {
     if let Some(r) = &route {

@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Rect, WebviewUrl,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Rect, WebviewUrl,
     WebviewWindowBuilder, WindowEvent,
 };
 
@@ -12,15 +12,44 @@ use crate::error::AppError;
 
 pub const HOST: &str = "host";
 pub const POPUP: &str = "popup";
-const POPUP_W: f64 = 380.0;
-const POPUP_H: f64 = 560.0;
+/// Popup size at normal zoom.
+const POPUP_W: f64 = 460.0;
+const POPUP_H: f64 = 680.0;
 const GAP: i32 = 8;
 /// A tray click this soon after the popup hid itself on blur is the same click that blurred it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
 
-#[derive(Default)]
 pub struct PopupState {
     hidden_on_blur: Mutex<Option<Instant>>,
+    zoom: Mutex<f64>,
+}
+
+impl Default for PopupState {
+    fn default() -> Self {
+        Self {
+            hidden_on_blur: Mutex::new(None),
+            zoom: Mutex::new(1.0),
+        }
+    }
+}
+
+/// Used the next time the popup opens. Never smaller than normal: its contents wouldn't fit.
+pub fn set_popup_zoom(app: &AppHandle, zoom: f64) {
+    *app.state::<PopupState>().zoom.lock().unwrap() = clamp_zoom(zoom);
+}
+
+fn clamp_zoom(zoom: f64) -> f64 {
+    if zoom.is_finite() {
+        zoom.clamp(1.0, 2.0)
+    } else {
+        1.0
+    }
+}
+
+/// Popup size in physical pixels: scaled by the zoom, but never bigger than the work area.
+pub fn popup_size(zoom: f64, scale: f64, work: Area) -> (i32, i32) {
+    let fit = |len: f64, room: i32| ((len * zoom * scale).round() as i32).min(room - 2 * GAP);
+    (fit(POPUP_W, work.w), fit(POPUP_H, work.h))
 }
 
 /// A rectangle in physical pixels.
@@ -144,9 +173,10 @@ pub fn toggle_popup(app: &AppHandle, tray_rect: Option<&Rect>) -> Result<(), App
             w: wa.size.width as i32,
             h: wa.size.height as i32,
         };
-        let size = LogicalSize::new(POPUP_W, POPUP_H).to_physical::<i32>(scale);
-        let (x, y) = popup_position(tray, work, size.width, size.height);
-        let _ = win.set_size(size);
+        let zoom = *app.state::<PopupState>().zoom.lock().unwrap();
+        let (w, h) = popup_size(zoom, scale, work);
+        let (x, y) = popup_position(tray, work, w, h);
+        let _ = win.set_size(PhysicalSize::new(w, h));
         let _ = win.set_position(PhysicalPosition::new(x, y));
     }
     win.show().map_err(|_| AppError::Window)?;
@@ -232,5 +262,14 @@ mod tests {
         };
         let (x, y) = popup_position(Some(tray), work, 380, 560);
         assert_eq!((x, y), (-380, 984 - 560 - GAP));
+    }
+
+    #[test]
+    fn popup_grows_with_the_zoom_but_stays_on_screen() {
+        assert_eq!(popup_size(1.0, 1.0, SCREEN), (460, 680));
+        assert_eq!(popup_size(1.25, 1.25, SCREEN), (719, 1040 - 2 * GAP));
+        assert_eq!(clamp_zoom(f64::NAN), 1.0);
+        assert_eq!(clamp_zoom(9.0), 2.0);
+        assert_eq!(clamp_zoom(0.75), 1.0);
     }
 }

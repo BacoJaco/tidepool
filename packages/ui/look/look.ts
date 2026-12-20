@@ -146,10 +146,18 @@ export function applyLook(el: HTMLElement, vars: Record<string, string>): void {
 }
 
 /**
- * CSS size of one art pixel, so it covers a whole number of screen pixels at any display scaling
- * (2 screen pixels at 100%, 3 at 125–150%, 4 at 200%...).
+ * CSS size of one art pixel: `target`, rounded to a quarter of a screen pixel so it stays tidy at
+ * any display scaling. Held down in small windows, so the window always shows at least `fit` art
+ * pixels across and down.
  */
-export function pixelSize(dpr: number, target = 2): number {
-  const device = Math.max(1, Math.round(target * (dpr || 1)));
-  return device / (dpr || 1);
+export function pixelSize(
+  dpr: number,
+  target: number,
+  w = Infinity,
+  h = Infinity,
+  fit: readonly [number, number] = [300, 280],
+): number {
+  const scale = dpr || 1;
+  const want = Math.min(target, Math.max(1, Math.min(w / fit[0], h / fit[1])));
+  return Math.max(1, Math.round(want * scale * 4) / 4) / scale;
 }

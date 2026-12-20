@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invoke } from '@tauri-apps/api/core';
   import { heartsToday, nextEvent, t } from '@tidepool/core';
   import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
@@ -121,13 +122,20 @@
   const paired = $derived(
     ($sync.space?.memberIds.length ?? 0) >= 2 || $sync.space?.status === 'dissolved',
   );
+  const setup = $derived(
+    $sync.status === 'signedOut' || ($sync.status === 'ready' && (!$sync.me || !paired)),
+  );
+  /** The tray popup's window grows with the zoom, so it shows as much as before. */
+  const sizePopup = (zoom: number) => {
+    if (isTauri()) void invoke('popup_set_zoom', { zoom }).catch(() => undefined);
+  };
   const ready = $derived($sync.status === 'ready' && !!$sync.me && paired && tourDone);
   const go = (r: string) => (location.hash = '#' + r);
 </script>
 
 {#snippet desktopSection()}<DesktopSettings app={$sync} />{/snippet}
 
-<Look me={$sync.me} partner={$sync.partner} />
+<Look me={$sync.me} partner={$sync.partner} {setup} zoomKeys onZoom={sizePopup} />
 
 <div class="backdrop">
   <PoolScene
