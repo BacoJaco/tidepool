@@ -11,7 +11,8 @@
     "./weather": "./weather/forecast.ts",
     "./hearts": "./hearts/hearts.ts",
     "./bucket": "./bucket/bucket.ts",
-    "./prefs": "./profile/prefs.ts"
+    "./prefs": "./profile/prefs.ts",
+    "./avatar": "./profile/avatar.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

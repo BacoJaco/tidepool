@@ -1,7 +1,7 @@
 // Original pixel art, drawn in code: the fish, the turtle, and the props of the beach.
 // Flat tones with hard edges and a dark coloured outline on every object.
 
-import { colourOf, type AvatarDesign } from '@tidepool/core';
+import { colourOf, type AvatarDesign } from '@tidepool/core/avatar';
 import { accentFrom, designFor, mainColour, paintShift, type Accent } from './avatar.ts';
 import { canvas, ctx2d, ell, hs, lit, mix, spr, t4, type SetPx } from './util.ts';
 

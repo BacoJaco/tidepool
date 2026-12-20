@@ -1,6 +1,6 @@
 // The canvas-free half of drawing your own design: how painted pixels follow the sprite's bob,
 // and the button colours that go with a new main colour.
-import { AVATAR_PARTS, colourOf, type AvatarDesign } from '@tidepool/core';
+import { AVATAR_PARTS, colourOf, type AvatarDesign } from '@tidepool/core/avatar';
 import type { Kind } from './sprites.ts';
 import { mix, rgb } from './util.ts';
 
