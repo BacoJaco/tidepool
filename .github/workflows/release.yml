@@ -1,6 +1,6 @@
 # Builds the Windows installer when a version tag is pushed (git tag v0.1.0 && git push --tags)
 # and attaches it to a draft GitHub release, which you check and publish. The installer is
-# unsigned: Windows SmartScreen asks "More info → Run anyway" (see README, Unsigned builds).
+# unsigned: Windows SmartScreen asks "More info → Run anyway" (see README, Install).
 name: Release
 
 on:
@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           for v in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_PWA_URL; do
-            [ -n "${!v}" ] || { echo "::error::Repository variable $v is not set (README, Releases)."; exit 1; }
+            [ -n "${!v}" ] || { echo "::error::Repository variable $v is not set (docs/DEVELOPMENT.md, Releases)."; exit 1; }
           done
           version=$(node -p "require('./package.json').version")
           echo "VERSION=$version" >> "$GITHUB_ENV"
