@@ -24,7 +24,7 @@ Keep a password-manager note open as you go. You'll collect:
    ```powershell
    pnpm exec supabase login
    pnpm exec supabase link --project-ref YOUR_PROJECT_REF
-   pnpm exec supabase db push
+   pnpm exec supabase db push --remote
    ```
    Enter the database password when asked and answer `Y`.
 5. **Integrations → Cron**: check that both `tidepool-nudges` and `tidepool-storage-cleanup` are listed. If not, open **Integrations → Cron**, enable it, then in **SQL Editor** run:
@@ -138,4 +138,4 @@ Then sign in and go to **Settings → Notifications → Turn on notifications**,
 
 - **Sleeping server:** free Supabase projects pause after about a week with no use. The app then says the server is sleeping, and anything you write waits on your device. To wake it: Supabase dashboard → your project → **Restore project**.
 - **Updates:** there's no auto-update yet. For a new Windows version, bump it with `node scripts/set-version.mjs 0.2.0`, commit, tag `v0.2.0`, publish the release, and reinstall over the old one. For the phone app, rerun Part D step 3; the app offers "Reload".
-- **Restoring a backup:** see [Restore from a backup](../README.md#restore-from-a-backup).
+- **Restoring a backup:** see [Restore from a backup](DEVELOPMENT.md#restore-from-a-backup).

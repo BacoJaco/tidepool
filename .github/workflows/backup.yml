@@ -1,7 +1,7 @@
 # Weekly backup of the production project (§15): free Supabase projects have no automatic
 # backups. Dumps roles, schema and data, copies every photo, encrypts the lot with the
 # BACKUP_PASSPHRASE secret and keeps it as a workflow artifact for 90 days. Restore steps are in
-# the README. Artifacts of a public repository can be downloaded by any signed-in GitHub user, so
+# docs/DEVELOPMENT.md. Artifacts of a public repository can be downloaded by any signed-in GitHub user, so
 # the encryption is what keeps it private: use a long random passphrase and keep a copy offline.
 name: Backup
 
@@ -36,7 +36,7 @@ jobs:
             [ -n "${!s}" ] || missing="$missing $s"
           done
           if [ -n "$missing" ]; then
-            echo "::warning::Backup skipped. Missing repository secrets:$missing (see README, Backups)."
+            echo "::warning::Backup skipped. Missing repository secrets:$missing (see docs/GOING_LIVE.md, part E)."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
