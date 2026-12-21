@@ -27,6 +27,7 @@ tauri-plugin-log = "=2.10.2"
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-fs = "=2.8.0"
+tauri-plugin-updater = "=2.14.1"
 log = "0.4"
 
 [profile.release]

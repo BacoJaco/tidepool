@@ -330,6 +330,10 @@ export const en = {
   'notify.push.failed': 'Couldn’t turn notifications on. Try again in a moment.',
   'app.update': 'A new version of Tidepool is ready.',
   'app.reload': 'Reload',
+  'update.ready': 'Tidepool {version} is ready.',
+  'update.install': 'Restart to update',
+  'update.installing': 'Updating…',
+  'update.installFailed': 'The update didn’t install. Try again in a moment.',
   'notify.to': 'to',
   'nav.settings': 'Settings',
   'nav.label': 'Sections',
@@ -350,6 +354,12 @@ export const en = {
   'settings.diagnosticsHint':
     'Copies the app version, Windows version, last sync time and recent error codes. Nothing you wrote, no photos and no email address.',
   'settings.diagnosticsCopied': 'Copied.',
+  'settings.updates': 'Updates',
+  'settings.updateCheck': 'Check now',
+  'settings.updateChecking': 'Checking…',
+  'settings.updateCurrent': 'You have the latest version.',
+  'settings.updateHint': 'Tidepool looks for a new version a few times a day.',
+  'settings.updateFailed': 'Couldn’t check for updates. Try again in a moment.',
   'settings.actionFailed': "That didn't work. Please try again.",
 
   'popup.signedOut': 'Sign in to Tidepool to see your beach.',

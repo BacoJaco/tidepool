@@ -4,8 +4,9 @@
   import Card from '@tidepool/ui/components/Card.svelte';
   import { onMount } from 'svelte';
   import { diagnosticsText, recentErrors } from './diagnostics.ts';
+  import type { Updates } from './updates.ts';
 
-  let { app }: { app: SyncState } = $props();
+  let { app, updates }: { app: SyncState; updates: Updates | null } = $props();
 
   let autostart: boolean | null = $state(null);
   let busy = $state(false);
@@ -70,6 +71,33 @@
         >
           {autostart ? t('settings.on') : t('settings.off')}
         </button>
+      </div>
+    {/if}
+    {#if updates && $updates}
+      <div class="row">
+        <div class="text">
+          <p>{t('settings.updates')}</p>
+          <p class="muted small" id="update-hint" role="status">
+            {$updates.failed === 'check'
+              ? t('settings.updateFailed')
+              : $updates.version
+                ? t('update.ready', { version: $updates.version })
+                : $updates.status === 'current'
+                  ? t('settings.updateCurrent')
+                  : t('settings.updateHint')}
+          </p>
+        </div>
+        {#if !$updates.version}
+          <button
+            aria-describedby="update-hint"
+            disabled={$updates.status === 'checking'}
+            onclick={() => updates.check()}
+          >
+            {$updates.status === 'checking'
+              ? t('settings.updateChecking')
+              : t('settings.updateCheck')}
+          </button>
+        {/if}
       </div>
     {/if}
     <div class="row">

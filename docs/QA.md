@@ -17,5 +17,6 @@ Run on the installed build. Fill in per release.
 - [ ] On the phone, Download my data opens the share sheet (iPhone) or downloads the ZIP (Android)
 - [ ] Clean install on a fresh Windows user account: SmartScreen shows More info → Run anyway, no admin prompt, the app starts in the tray, sign-in and pairing work
 - [ ] Installing a newer version over an older one keeps the sign-in and settings
+- [ ] With a newer release published: the update bar appears, Restart to update installs it and reopens the window, and you're still signed in
 - [ ] Settings → About shows the version from the release tag
 - [ ] Ctrl and +/- resize the interface in five steps, Ctrl+0 resets, the size survives a restart, and the tray popup opens at a matching size

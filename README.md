@@ -40,7 +40,7 @@ Tidepool is private: you need an account from the person who runs your server. T
 2. If Windows says "Windows protected your PC", click **More info → Run anyway**. That appears because the app isn't code-signed.
 3. Sign in. Tidepool lives in the tray by the clock and starts with Windows; you can turn that off in Settings.
 
-To update, run the newer installer over the old one. Your sign-in and settings stay.
+When a new version is out, Tidepool offers **Restart to update**. Your sign-in and settings stay. Versions before 0.1.3 don't have this: run the newer installer over the old one, once.
 
 ### iPhone (iOS 16.4 or newer)
 
