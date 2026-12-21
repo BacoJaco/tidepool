@@ -33,7 +33,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkyNkYxNjVGRjAwQTRCRjgKUldUNFN3cndYeFp2a2d1dmpsTktyZFBVNXQ5UUZCUmFoK2Z3Tis4SkNvL0Z0SXJidVBQM2ZuYVAK",
       "endpoints": ["https://github.com/BacoJaco/tidepool/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
