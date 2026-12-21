@@ -134,7 +134,11 @@ export const browserCodec: PhotoCodec = {
       if (!g) throw new PhotoError('unsupported');
       g.imageSmoothingQuality = 'high';
       g.drawImage(bitmap, 0, 0, width, height);
-      return canvas.convertToBlob({ type: 'image/jpeg', quality });
+      try {
+        return await canvas.convertToBlob({ type: 'image/jpeg', quality });
+      } catch {
+        // Some Safari versions can't save from an OffscreenCanvas; a page canvas works there.
+      }
     }
     const canvas = document.createElement('canvas');
     canvas.width = width;
