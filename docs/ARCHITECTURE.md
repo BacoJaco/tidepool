@@ -61,7 +61,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 ## Daily snapshot
 
-- Phone Snap tab: shutter (camera file input) → preview → Send, one photo per person per day. `packages/core/images/photo.ts` decodes with the camera's rotation, resizes to 2048 px (long edge) plus a 480 px thumbnail and re-encodes to JPEG, which drops all EXIF/GPS. `hasExif` checks both files before upload, and files over 25 MB or that can't be decoded (e.g. HEIC on desktop) get a friendly error.
+- Phone Snap tab: shutter (camera file input) → preview → Send, one photo per person per day. `packages/core/images/photo.ts` decodes with the camera's rotation, resizes to 2048 px (long edge) plus a 480 px thumbnail and re-encodes to JPEG, which drops all EXIF/GPS. HEIC works where the browser can read it (iPhones and Macs), through an `<img>` when `createImageBitmap` refuses. Safari writes its own EXIF block into every JPEG it makes, so `stripMetadata` removes it and `hasExif` checks both files before upload. Files over 25 MB or that can't be decoded (e.g. HEIC on Windows) get a friendly error.
 - Files go to `snapshots/{space}/{day}/{user}.jpg` and `_thumb.jpg`, then the row is inserted. Storage and row rules hide your partner's photo, even its signed link, until you've sent yours. Clients read through 1-hour signed links, reused for 50 minutes (`SyncService.photoUrls`).
 - Snapshots aren't queued offline: a photo is large and belongs to the moment, so the Send button shows the error and can be tried again.
 - Desktop Swaps page: one row per day (you | your partner), newest first, lazy-loaded thumbnails, and a full-size viewer with ←/→/Esc and Save to PC (a normal download).

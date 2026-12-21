@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   fitWithin,
   hasExif,
+  isHeic,
   MAX_INPUT_BYTES,
   PhotoError,
   preparePhoto,
+  stripMetadata,
   type PhotoCodec,
 } from './photo.ts';
 
@@ -70,7 +72,7 @@ describe('photo pipeline', () => {
     expect(closed()).toBe(true);
   });
 
-  it('refuses huge files, undecodable files, and output that still has metadata', async () => {
+  it('refuses huge files and undecodable files', async () => {
     const huge = { size: MAX_INPUT_BYTES + 1 } as Blob;
     await expect(preparePhoto(huge, codec({ w: 1, h: 1 }).c)).rejects.toEqual(
       new PhotoError('too_big'),
@@ -78,8 +80,28 @@ describe('photo pipeline', () => {
     await expect(
       preparePhoto(new Blob(['x']), codec({ w: 1, h: 1, fail: true }).c),
     ).rejects.toEqual(new PhotoError('unsupported'));
-    await expect(
-      preparePhoto(new Blob(['x']), codec({ w: 10, h: 10, encodeExif: true }).c),
-    ).rejects.toEqual(new PhotoError('metadata'));
+  });
+
+  it('removes the EXIF block Safari writes into its own JPEGs', async () => {
+    const p = await preparePhoto(new Blob(['x']), codec({ w: 10, h: 10, encodeExif: true }).c);
+    for (const b of [p.full, p.thumb]) {
+      expect(new Uint8Array(await b.arrayBuffer())).toEqual(jpeg(false));
+      expect(b.type).toBe('image/jpeg');
+    }
+  });
+
+  it('strips metadata and nothing else', () => {
+    expect(stripMetadata(jpeg(true))).toEqual(jpeg(false));
+    expect(stripMetadata(jpeg(false))).toEqual(jpeg(false));
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47]);
+    expect(stripMetadata(png)).toEqual(png);
+  });
+
+  it('knows an iPhone HEIC by its contents', () => {
+    const head = (s: string) => new TextEncoder().encode(`\0\0\0\x18${s}\0\0\0\0`);
+    expect(isHeic(head('ftypheic'))).toBe(true);
+    expect(isHeic(head('ftypmif1'))).toBe(true);
+    expect(isHeic(head('ftypisom'))).toBe(false);
+    expect(isHeic(jpeg(true))).toBe(false);
   });
 });
