@@ -14,4 +14,4 @@ Full version of §14.1. Each row: threat → mitigation → where it's enforced 
 | Malicious images                  | Client re-encode; buckets JPEG-only, 10 MB ✅                                                   | Phase 6 + DB                    | Vitest + pgTAP `01_schema` ✅              |
 | Ping/notification spam            | Pings 30 / 10 min ✅, client collapse, quiet hours                                              | DB + phase 4, 9                 | pgTAP `03_daily` ✅                        |
 | Supply chain                      | Lockfiles, `pnpm audit` ✅, `cargo audit` ✅, Dependabot ✅, pnpm min-release-age ✅            | CI                              | CI                                         |
-| Tampered updates                  | Updater signatures, key offline                                                                 | Phase 11                        | —                                          |
+| Tampered updates                  | Updater signatures; the key is in GitHub Actions secrets and the owner's password manager ✅    | Release workflow, Rust updater  | `scripts/update-manifest.test.ts`          |

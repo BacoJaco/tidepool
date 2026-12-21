@@ -44,6 +44,8 @@ pub fn run() {
         // Save dialog for "Download my data"; fs writes only where the user just chose.
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        // New versions from GitHub releases, signed with the owner's key.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_denylist(&[windows::POPUP])

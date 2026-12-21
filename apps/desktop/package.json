@@ -1,7 +1,7 @@
 {
   "name": "@tidepool/desktop",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "@tauri-apps/plugin-dialog": "2.9.0",
     "@tauri-apps/plugin-fs": "2.8.0",
     "@tauri-apps/plugin-notification": "2.8.1",
+    "@tauri-apps/plugin-updater": "2.14.1",
     "@tidepool/core": "workspace:*",
     "@tidepool/ui": "workspace:*"
   },

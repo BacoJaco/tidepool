@@ -109,6 +109,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 - **Tray:** right-click toggles the popup beside the icon (above a bottom taskbar, below a top one, kept inside the work area; bottom-right corner if the icon position is unknown). Left-click shows the main window. Icon states (idle, unread dot, dimmed offline, "!" for a paused server, a floating heart) are drawn from the app icon in Rust (`tray_icons.rs`). The host sets the state and a tooltip with the partner's local time, checked every 30 s.
 - **Popup:** created on first use, then hidden and reused. Hides on blur and Esc. A tray click right after a blur-hide doesn't reopen it, so a second right-click closes it.
+- **Updates:** `host/updates.ts` reads `latest.json` from the newest GitHub release 15 seconds after launch and every six hours. The update bar's button downloads the installer, checks its signature against the public key in `tauri.conf.json`, and installs it; Windows then reopens Tidepool.
 - **Main window:** closing hides it. A second launch focuses it (single instance). Size and position are remembered (not visibility). Launched with `--hidden` by the autostart entry, so a login start only shows the tray.
 - **Start with Windows:** turned on once on the first run of an installed build, then only the Settings toggle changes it. Dev builds never register it.
 - **Sleep:** a gap of over 90 s between the host's 30 s ticks means the PC slept, so it refreshes everything.

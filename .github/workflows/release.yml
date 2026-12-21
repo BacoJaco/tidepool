@@ -32,11 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Check the build settings and the version
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           set -euo pipefail
           for v in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_PWA_URL; do
             [ -n "${!v}" ] || { echo "::error::Repository variable $v is not set (docs/DEVELOPMENT.md, Releases)."; exit 1; }
           done
+          [ "$HAS_KEY" = true ] || { echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY is not set (docs/DEVELOPMENT.md, Automatic updates)."; exit 1; }
           version=$(node -p "require('./package.json').version")
           echo "VERSION=$version" >> "$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
@@ -54,8 +57,11 @@ jobs:
           workspaces: apps/desktop/src-tauri
       - run: pnpm install --frozen-lockfile
       - name: Build the installer
-        run: pnpm build:desktop
-      - name: Check size and write a checksum
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm build:desktop --config '{"bundle":{"createUpdaterArtifacts":true}}'
+      - name: Check size, write a checksum and the update file
         id: out
         run: |
           set -euo pipefail
@@ -64,6 +70,8 @@ jobs:
           echo "Installer: $exe ($((size / 1024 / 1024)) MB)"
           [ "$size" -lt $((20 * 1024 * 1024)) ] || echo "::warning::Installer is over the 20 MB budget."
           sha256sum "$exe" | sed 's#  .*/#  #' > "$exe.sha256"
+          # Installed copies read latest.json from the newest published release.
+          node scripts/update-manifest.mjs "$exe" "v$VERSION" latest.json
           echo "exe=$exe" >> "$GITHUB_OUTPUT"
       - name: Attach to a draft release
         env:
@@ -74,4 +82,4 @@ jobs:
           notes="Windows installer for Tidepool $VERSION. Unsigned: on install, Windows may say \"Windows protected your PC\". Click More info → Run anyway."
           gh release view "$tag" >/dev/null 2>&1 ||
             gh release create "$tag" --draft --title "Tidepool $VERSION" --notes "$notes" --verify-tag
-          gh release upload "$tag" "${{ steps.out.outputs.exe }}" "${{ steps.out.outputs.exe }}.sha256" --clobber
+          gh release upload "$tag" "${{ steps.out.outputs.exe }}" "${{ steps.out.outputs.exe }}.sha256" latest.json --clobber

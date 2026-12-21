@@ -28,12 +28,17 @@
   import { enableAutostartOnce } from './autostart.ts';
   import { startShell, type Shell } from './shell.ts';
   import TrayTour from './TrayTour.svelte';
+  import UpdateBar from './UpdateBar.svelte';
+  import { Updates } from './updates.ts';
 
   const { sync, fake, weather } = backend;
   const live = new LiveWeather(weather);
   const meAt = $derived(placeKey($sync.me));
   const partnerAt = $derived(placeKey($sync.partner));
   $effect(() => live.track(fromPlaceKey(meAt), fromPlaceKey(partnerAt)));
+
+  // Installed builds only: a dev build has nothing to update.
+  const updates = isTauri() && import.meta.env.PROD ? new Updates() : null;
 
   let shell: Shell | null = $state(null);
   $effect(() => shell?.setWeather({ me: live.me, partner: live.partner }));
@@ -79,6 +84,7 @@
     const offNotes = sync.subscribe((s) => noteState(s));
     const offHearts = sync.onHearts(() => (heartsIn += 1));
     const tick = setInterval(() => (now = new Date()), 60_000);
+    const stopUpdates = updates?.start();
     let unmounted = false;
     if (isTauri()) {
       void startShell(sync).then((s) => (unmounted ? s.stop() : (shell = s)));
@@ -87,6 +93,7 @@
     return () => {
       unmounted = true;
       shell?.stop();
+      stopUpdates?.();
       offHearts();
       clearInterval(tick);
       offNotes();
@@ -133,7 +140,7 @@
   const go = (r: string) => (location.hash = '#' + r);
 </script>
 
-{#snippet desktopSection()}<DesktopSettings app={$sync} />{/snippet}
+{#snippet desktopSection()}<DesktopSettings app={$sync} {updates} />{/snippet}
 
 <Look me={$sync.me} partner={$sync.partner} {setup} zoomKeys onZoom={sizePopup} />
 
@@ -149,6 +156,7 @@
 </div>
 
 <div class="layer">
+  {#if updates}<UpdateBar {updates} />{/if}
   <Onboarding {sync} app={$sync} demo={fake}>
     {#if !tourDone}
       <TrayTour onDone={finishTour} />

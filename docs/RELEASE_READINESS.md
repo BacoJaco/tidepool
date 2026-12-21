@@ -6,7 +6,7 @@ Checklist from §18. Tick only when actually done.
 - [ ] Privacy policy, ToS, 18+ minimum age, GDPR/US state-law compliance
 - [ ] Commercial weather license
 - [ ] Trademark search on "Tidepool"
-- [ ] Windows code-signing cert, signed auto-updates
+- [ ] Windows code-signing cert
 - [ ] Support contact + illegal-content reporting path
 - [ ] Link invites, per-space quotas, server thumbnails, per-IP limits, a11y audit
 - [ ] (Optional) E2E encryption plan

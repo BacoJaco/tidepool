@@ -110,11 +110,27 @@ The version lives in the root `package.json`; the installer and both apps' About
    node scripts/set-version.mjs 0.2.0
    ```
    Then `cargo check` in `apps/desktop/src-tauri` (updates `Cargo.lock`), commit, `git tag v0.2.0`, `git push --tags`.
-3. Actions → Release builds `Tidepool_0.2.0_x64-setup.exe` and attaches it (with a `.sha256`) to a **draft** release. Check it, then publish.
-4. To update a PC, run the new installer over the old one. It installs for the current Windows user only (no admin prompt), keeps your sign-in and settings, and puts `THIRD_PARTY_NOTICES.md` next to the app.
+3. Actions → Release builds `Tidepool_0.2.0_x64-setup.exe` and attaches it (with a `.sha256` and `latest.json`) to a **draft** release. Check it, then publish.
+4. Installed copies offer the update themselves (below). Running the new installer over the old one works too. It installs for the current Windows user only (no admin prompt), keeps your sign-in and settings, and puts `THIRD_PARTY_NOTICES.md` next to the app.
 
 Local build: `pnpm build:desktop` (uses `.env.local`). The installer lands in `apps/desktop/src-tauri/target/release/bundle/nsis/`.
 
-### Automatic updates (optional, not turned on)
+### Automatic updates
 
-Tauri's updater needs a signing key that only you hold. To turn it on later: `pnpm --filter @tidepool/desktop tauri signer generate -w ~/.tauri/tidepool.key` (keep the key and its password offline and in your password manager), add `tauri-plugin-updater`, put the public key and `https://github.com/BacoJaco/tidepool/releases/latest/download/latest.json` in `tauri.conf.json` under `plugins.updater`, set `bundle.createUpdaterArtifacts`, and give the Release workflow the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets. A lost key means users must reinstall by hand once.
+Installed copies read `latest.json` from the newest **published** release, so nothing reaches anyone until you publish the draft. The app only installs files signed with your key; its public half is `plugins.updater.pubkey` in `tauri.conf.json`.
+
+One-time setup, in PowerShell from the repo:
+
+```powershell
+pnpm --filter @tidepool/desktop tauri signer generate -w "$HOME\.tauri\tidepool.key"
+```
+
+```powershell
+Get-Content "$HOME\.tauri\tidepool.key" -Raw | gh secret set TAURI_SIGNING_PRIVATE_KEY --repo BacoJaco/tidepool
+```
+
+```powershell
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo BacoJaco/tidepool
+```
+
+Then put the contents of `tidepool.key.pub` in `pubkey`. Keep the key file and its password in your password manager. If you lose them, make a new pair; everyone reinstalls by hand once. The Release workflow stops if the secrets are missing or don't match `pubkey`.

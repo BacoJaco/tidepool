@@ -137,5 +137,5 @@ Then sign in and go to **Settings → Notifications → Turn on notifications**,
 ## Good to know
 
 - **Sleeping server:** free Supabase projects pause after about a week with no use. The app then says the server is sleeping, and anything you write waits on your device. To wake it: Supabase dashboard → your project → **Restore project**.
-- **Updates:** there's no auto-update yet. For a new Windows version, bump it with `node scripts/set-version.mjs 0.2.0`, commit, tag `v0.2.0`, publish the release, and reinstall over the old one. For the phone app, rerun Part D step 3; the app offers "Reload".
+- **Updates:** for a new Windows version, bump it with `node scripts/set-version.mjs 0.2.0`, commit, tag `v0.2.0` and publish the release. Installed copies (0.1.3 and later) find it within six hours and offer "Restart to update". For the phone app, rerun Part D step 3; the app offers "Reload".
 - **Restoring a backup:** see [Restore from a backup](DEVELOPMENT.md#restore-from-a-backup).
