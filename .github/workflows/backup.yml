@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.ready.outputs.ok == 'true'
         with:
-          node-version-file: .nvmrc
+          node-version: 22
           cache: pnpm
       - if: steps.ready.outputs.ok == 'true'
         run: pnpm install --frozen-lockfile

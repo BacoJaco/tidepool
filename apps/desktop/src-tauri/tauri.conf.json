@@ -40,7 +40,7 @@
     "shortDescription": "A private two-person tray app",
     "longDescription": "Tidepool: a little shared beach for two people, living in the Windows tray.",
     "resources": {
-      "../../../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
+      "../../../docs/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
     },
     "windows": {
       "nsis": {
