@@ -10,6 +10,8 @@ import type {
   HistoryDay,
   Invite,
   Ping,
+  Poke,
+  PokeKind,
   Profile,
   ProfileInput,
   RealtimeStatus,
@@ -67,6 +69,8 @@ export interface SyncState {
   readonly error: AppError | null;
   /** Hearts from the last 24 hours, oldest first. */
   readonly pings: readonly Ping[];
+  /** Hits and kisses from your partner that haven't played here yet, oldest first. */
+  readonly pokes: readonly Poke[];
   /** Today's question, or null when not in a space (or not loaded yet). */
   readonly today: Today | null;
   /** Every day with a question, newest first, with the answers you may see. */
@@ -163,6 +167,7 @@ const INITIAL: SyncState = {
   lastSyncAt: null,
   error: null,
   pings: [],
+  pokes: [],
   today: null,
   history: [],
   pendingAnswer: null,
@@ -188,6 +193,8 @@ export class SyncService {
   readonly #listeners = new Set<(s: SyncState) => void>();
   readonly #heartListeners = new Set<(h: IncomingHearts) => void>();
   #heartsSeenAt: string | null = null;
+  /** Played here, though the server may not have been told yet. Never played twice. */
+  readonly #pokesSeen = new Set<string>();
   readonly #answerListeners = new Set<(a: PartnerAnswered) => void>();
   #answerSeenDay: string | null = null;
   readonly #snapListeners = new Set<(from: Profile | null) => void>();
@@ -391,6 +398,31 @@ export class SyncService {
       this.#scheduleRefresh();
     }
     return res;
+  }
+
+  /** Hit or kiss your partner. Not queued offline, but it waits for them if they're away. */
+  async sendPoke(kind: PokeKind): Promise<Result<void>> {
+    const space = this.#state.space;
+    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
+    return this.ds.sendPoke(space.id, kind, crypto.randomUUID());
+  }
+
+  /** These have played: take them off the list, on every device. */
+  async markPokesSeen(ids: readonly string[]): Promise<void> {
+    for (const id of ids) this.#pokesSeen.add(id);
+    this.#set({
+      ...this.#state,
+      pokes: this.#state.pokes.filter((p) => !this.#pokesSeen.has(p.id)),
+    });
+    // If this fails, the next refresh tries again.
+    await this.ds.markPokesSeen(ids);
+  }
+
+  /** What to play from a fresh list; tells the server again about any it missed. */
+  #unplayed(pokes: readonly Poke[]): readonly Poke[] {
+    const missed = pokes.filter((p) => this.#pokesSeen.has(p.id)).map((p) => p.id);
+    if (missed.length > 0) void this.ds.markPokesSeen(missed);
+    return pokes.filter((p) => !this.#pokesSeen.has(p.id));
   }
 
   /**
@@ -882,13 +914,14 @@ export class SyncService {
 
     // The question needs a space; ask only when there is one.
     const inSpace = space.ok && space.value !== null;
-    const [today, history, snapshots, scrapbook, bucket] = inSpace
+    const [today, history, snapshots, scrapbook, bucket, pokes] = inSpace
       ? await Promise.all([
           this.ds.getToday(),
           this.ds.listHistory(),
           this.ds.listSnapshots(),
           this.ds.listScrapbook(),
           this.ds.listBucket(),
+          this.ds.listPokes(),
         ])
       : [
           ok(null),
@@ -896,6 +929,7 @@ export class SyncService {
           ok([] as Snapshot[]),
           ok([] as ScrapbookEntry[]),
           ok([] as BucketItem[]),
+          ok([] as Poke[]),
         ];
     if (this.#state.session?.userId !== session.userId) return;
 
@@ -962,6 +996,8 @@ export class SyncService {
       ...this.#state,
       ...snapshot,
       pings: pings.value,
+      // Only for fun: a failed read never holds up the rest.
+      pokes: pokes.ok ? this.#unplayed(pokes.value) : this.#state.pokes,
       today: today.value,
       history: history.value,
       pendingAnswer,
@@ -1095,6 +1131,7 @@ export class SyncService {
     await this.#photoCache.clear();
     if (this.#rolloverTimer) clearTimeout(this.#rolloverTimer);
     this.#rolloverTimer = null;
+    this.#pokesSeen.clear();
     this.#set({ ...INITIAL, status: 'signedOut' });
   }
 

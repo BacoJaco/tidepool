@@ -2,6 +2,7 @@
 // characters. Framework-free; PoolScene.svelte owns the canvas and feeds it state.
 
 import type { AccessoryId, AvatarDesign } from '@tidepool/core';
+import { planAntic, type Antic, type AnticKind, type Pose, type Stand } from './antics.ts';
 import { accentFor, heart, sprite, type Expr, type Kind } from './sprites.ts';
 import type { Phase, Season, Weather } from './time.ts';
 import { canvas, clamp, ctx2d, ell, hs } from './util.ts';
@@ -16,6 +17,8 @@ export interface SceneActor {
   /** Fish only: rolls around the beach in a water ball instead of swimming in the pool. */
   readonly ball: boolean;
   readonly asleep: boolean;
+  /** Hit too often: lies on its back with stars going round. */
+  readonly dizzy?: boolean;
   /** Something the character wears (unlocked by the two of you over time). */
   readonly accessory?: AccessoryId | null;
   /** Colours and painted pixels the person chose for their character. */
@@ -38,7 +41,21 @@ export interface LabelPos {
   readonly id: string;
   readonly x: number;
   readonly y: number;
-  readonly state: 'awake' | 'asleep' | 'hiding';
+  readonly state: 'awake' | 'asleep' | 'dizzy';
+  /** The middle of the character. */
+  readonly cx: number;
+  readonly cy: number;
+}
+
+interface Playing {
+  readonly kind: AnticKind;
+  readonly from: string;
+  readonly to: string;
+  readonly done: () => void;
+  plan: Antic | null;
+  at: number;
+  beaten: boolean;
+  splashed: number;
 }
 
 export interface Ball {
@@ -57,6 +74,17 @@ export function stepBall(b: Ball, target: number, dt: number, speed = 20): void 
 
 /** How far behind the turtle the ball rolls. */
 export const BALL_GAP = BALL_R + 17;
+
+/** A character about to be drawn; `pose` is set while a hit or kiss moves it. */
+interface Entry {
+  a: SceneActor;
+  i: number;
+  x: number;
+  y: number;
+  left: boolean;
+  roll: number;
+  pose?: Pose;
+}
 
 interface Placed {
   a: SceneActor;
@@ -96,6 +124,7 @@ export class PoolEngine {
   readonly #g: CanvasRenderingContext2D;
   #still: boolean;
   readonly #onLabels: (labels: LabelPos[]) => void;
+  readonly #onBeat: (kind: AnticKind, from: string) => void;
   #W = 0;
   #H = 0;
   #L: Layout | null = null;
@@ -105,9 +134,15 @@ export class PoolEngine {
   #raf = 0;
   #last = 0;
   #t = 0;
+  /** Runs with reduced motion too, so hearts and hits still finish. */
+  #ct = 0;
   #clocks = new Map<string, number>();
   #balls = new Map<string, Ball>();
-  #poke = new Map<string, number>();
+  #held: string | null = null;
+  #antic: Playing | null = null;
+  #queue: Playing[] = [];
+  #sparks: { x: number; y: number; a: number; t: number }[] = [];
+  #kisses: { x: number; y: number; t: number }[] = [];
   #heart: { from: string; to: string; t: number } | null = null;
   #happy = new Map<string, number>();
   #rings: { x: number; y: number; t: number }[] = [];
@@ -120,12 +155,18 @@ export class PoolEngine {
 
   constructor(
     cv: HTMLCanvasElement,
-    opts: { reducedMotion: boolean; onLabels: (labels: LabelPos[]) => void },
+    opts: {
+      reducedMotion: boolean;
+      onLabels: (labels: LabelPos[]) => void;
+      /** The moment a hit or a kiss lands. */
+      onBeat?: (kind: AnticKind, from: string) => void;
+    },
   ) {
     this.#cv = cv;
     this.#g = ctx2d(cv);
     this.#still = opts.reducedMotion;
     this.#onLabels = opts.onLabels;
+    this.#onBeat = opts.onBeat ?? (() => undefined);
   }
 
   get size(): { W: number; H: number } {
@@ -141,12 +182,15 @@ export class PoolEngine {
     this.#worldKey = '';
     this.#balls.clear();
     this.#parts = [];
+    // Positions have moved: whatever was playing counts as done.
+    this.#endAntics();
     this.#draw(0);
   }
 
   setState(s: SceneState): void {
     this.#state = s;
-    if (!this.#raf) this.#draw(0);
+    // With reduced motion nothing redraws by itself.
+    if (!this.#raf || this.#still) this.#draw(0);
   }
 
   start(): void {
@@ -156,7 +200,13 @@ export class PoolEngine {
       const dt = Math.min(0.1, (now - this.#last) / 1000);
       if (now - this.#last < 33) return;
       this.#last = now;
-      const busy = this.#heart !== null || [...this.#happy.values()].some((v) => v > this.#t);
+      const busy =
+        this.#heart !== null ||
+        this.#antic !== null ||
+        this.#queue.length > 0 ||
+        this.#sparks.length > 0 ||
+        this.#kisses.length > 0 ||
+        [...this.#happy.values()].some((v) => v > this.#ct - 0.2);
       if (this.#still && !busy) return;
       this.#draw(dt);
     };
@@ -174,6 +224,7 @@ export class PoolEngine {
   stop(): void {
     cancelAnimationFrame(this.#raf);
     this.#raf = 0;
+    this.#endAntics();
   }
 
   /** The actor under a point, in art pixels. */
@@ -188,12 +239,24 @@ export class PoolEngine {
   /** A heart flies from one actor to the other; the receiver hops happily. */
   sendHeart(from: string, to: string): void {
     if (this.#heart) return;
-    this.#heart = { from, to, t: this.#t };
+    this.#heart = { from, to, t: this.#ct };
   }
 
-  /** A gentle boop: the turtle hides in its shell, the fish jumps. */
-  poke(id: string): void {
-    this.#poke.set(id, this.#t + 1.4);
+  /** Play a hit or a kiss, after any that are already waiting. */
+  play(kind: AnticKind, from: string, to: string, done: () => void): void {
+    this.#queue.push({ kind, from, to, done, plan: null, at: 0, beaten: false, splashed: 0 });
+  }
+
+  /** Keep a character where it is (while its ring of actions is open). */
+  hold(id: string | null): void {
+    this.#held = id;
+  }
+
+  #endAntics(): void {
+    const all = [...(this.#antic ? [this.#antic] : []), ...this.#queue];
+    this.#antic = null;
+    this.#queue = [];
+    for (const p of all) p.done();
   }
 
   // ---------------------------------------------------------------------------
@@ -265,6 +328,7 @@ export class PoolEngine {
     const s = this.#state;
     const C = paletteFor(s.season, s.weather);
     const world = this.#ensureWorld(L);
+    this.#ct += dt;
     if (!this.#still) this.#t += dt;
     const t = this.#t;
     const motion = this.#still ? 0 : dt;
@@ -430,58 +494,54 @@ export class PoolEngine {
     const placed: Placed[] = [];
     const labels: LabelPos[] = [];
     const blink = (seed: number) => !this.#still && (t + seed) % 4.3 < 0.18;
-    const isHappy = (id: string) => (this.#happy.get(id) ?? -1) > t;
-    const expr = (a: SceneActor, i: number): Expr =>
-      a.asleep
-        ? 'sleep'
-        : a.kind === 'fish' && (this.#poke.get(a.id) ?? -1) > t
-          ? 'shock'
-          : isHappy(a.id)
-            ? 'happy'
-            : blink(i * 1.7)
-              ? 'blink'
-              : 'open';
-    const hop = (a: SceneActor) => {
-      let b = isHappy(a.id)
-        ? -Math.round(Math.abs(Math.sin(((this.#happy.get(a.id) ?? 0) - t) * 9)) * 3)
-        : 0;
-      const pk = this.#poke.get(a.id) ?? -1;
-      if (a.kind === 'fish' && pk > t) b -= Math.round(Math.abs(Math.sin((pk - t) * 12)) * 3);
-      return b;
+    const ct = this.#ct;
+    const isHappy = (id: string) => (this.#happy.get(id) ?? -1) > ct;
+    const expr = (e: Entry): Expr =>
+      e.pose && e.pose.mood !== 'open'
+        ? e.pose.mood
+        : e.a.dizzy && !e.pose
+          ? 'dizzy'
+          : e.a.asleep && !e.pose
+            ? 'sleep'
+            : isHappy(e.a.id)
+              ? 'happy'
+              : blink(e.i * 1.7)
+                ? 'blink'
+                : 'open';
+    const hop = (e: Entry) => {
+      const lift = Math.round(e.pose?.lift ?? 0);
+      if (this.#still || !isHappy(e.a.id)) return -lift;
+      const left = (this.#happy.get(e.a.id) ?? 0) - ct;
+      return -lift - Math.round(Math.abs(Math.sin(left * 9)) * 3);
     };
+    const next = this.#antic ?? this.#queue[0];
+    /** Standing still: held, dizzy, or about to be moved by a hit or kiss. */
+    const frozen = (id: string) => this.#held === id || next?.from === id || next?.to === id;
     const clock = (a: SceneActor, i: number, paused: boolean) => {
       const v = (this.#clocks.get(a.id) ?? i * 3) + (paused ? 0 : dt);
       this.#clocks.set(a.id, v);
       return v;
     };
-    const frame = (a: SceneActor, fps: number, paused: boolean) =>
+    const frame = (fps: number, paused: boolean) =>
       this.#still || paused ? 1 : Math.floor(t * fps) % 4;
 
     // Positions.
     let turtle: { x: number; left: boolean } | null = null;
-    const sandy: {
-      a: SceneActor;
-      i: number;
-      tuck: boolean;
-      x: number;
-      y: number;
-      left: boolean;
-      roll: number;
-    }[] = [];
-    const swimmers: { a: SceneActor; i: number; x: number; y: number; left: boolean }[] = [];
+    let sandy: Entry[] = [];
+    let swimmers: Entry[] = [];
     s.actors.forEach((a, i) => {
       if (a.kind !== 'turtle') return;
-      const tuck = !a.asleep && (this.#poke.get(a.id) ?? -1) > t;
-      const k = clock(a, i, a.asleep || tuck) * 0.2 + 2 + i * 2;
+      const k = clock(a, i, a.asleep || a.dizzy === true || frozen(a.id)) * 0.2 + 2 + i * 2;
       const x = L.tx0 + (L.tx1 - L.tx0) * (0.5 + 0.5 * Math.sin(k));
       const left = Math.cos(k) < 0;
       turtle ??= { x, left };
-      sandy.push({ a, i, tuck, x, y: L.tY, left, roll: 0 });
+      sandy.push({ a, i, x, y: L.tY, left, roll: 0 });
     });
     s.actors.forEach((a, i) => {
       if (a.kind !== 'fish') return;
+      const rest = a.asleep || a.dizzy === true || frozen(a.id);
       if (a.ball) {
-        const k = clock(a, i, a.asleep) * 0.2 + 2;
+        const k = clock(a, i, rest) * 0.2 + 2;
         const own = L.tx0 + (L.tx1 - L.tx0) * (0.5 + 0.5 * Math.sin(k));
         const tt = turtle as { x: number; left: boolean } | null;
         const target = clamp(tt ? tt.x + (tt.left ? 1 : -1) * BALL_GAP : own, L.bx0, L.bx1);
@@ -490,20 +550,29 @@ export class PoolEngine {
           b = { x: target, left: tt?.left ?? false, roll: 0 };
           this.#balls.set(a.id, b);
         }
-        if (!a.asleep) stepBall(b, target, dt);
-        sandy.push({ a, i, tuck: false, x: b.x, y: L.tY + 4, left: b.left, roll: b.roll });
+        if (!rest) stepBall(b, target, dt);
+        sandy.push({ a, i, x: b.x, y: L.tY + 4, left: b.left, roll: b.roll });
       } else {
         this.#balls.delete(a.id);
-        const k = clock(a, i, a.asleep) * 0.38 + i * 2.5;
+        const k = clock(a, i, rest) * 0.38 + i * 2.5;
         swimmers.push({
           a,
           i,
           x: L.cx + L.rx * 0.5 * Math.sin(k),
           y: L.cy + L.ry * 0.25 * Math.sin(2 * k) + 2,
           left: Math.cos(k) < 0,
+          roll: 0,
         });
       }
     });
+
+    const both = this.#stepAntic(L, [...sandy, ...swimmers]);
+    if (both) {
+      const moved = (e: Entry) => both.some((m) => m.a.id === e.a.id);
+      sandy = sandy.filter((e) => !moved(e));
+      swimmers = swimmers.filter((e) => !moved(e));
+      for (const m of both) (m.a.kind === 'fish' && !m.pose?.ball ? swimmers : sandy).push(m);
+    }
 
     const zzz = (x: number, y: number) => {
       g.fillStyle = '#ffffff';
@@ -518,8 +587,12 @@ export class PoolEngine {
       }
       g.globalAlpha = 1;
     };
-    const blit = (cv: HTMLCanvasElement, x0: number, y0: number, left: boolean) => {
+    const blit = (cv: HTMLCanvasElement, x0: number, y0: number, left: boolean, flip = false) => {
       g.save();
+      if (flip) {
+        g.translate(0, y0 * 2 + cv.height);
+        g.scale(1, -1);
+      }
       if (left) {
         g.translate(x0 * 2 + cv.width, 0);
         g.scale(-1, 1);
@@ -542,19 +615,56 @@ export class PoolEngine {
       y0: number,
       w: number,
       left: boolean,
+      flipH = 0,
     ) => {
-      if (a.accessory) drawWear(g, a.accessory, a.kind, fr, tuck, x0, y0, w, left);
+      if (!a.accessory) return;
+      g.save();
+      if (flipH) {
+        g.translate(0, y0 * 2 + flipH);
+        g.scale(1, -1);
+      }
+      drawWear(g, a.accessory, a.kind, fr, tuck, x0, y0, w, left);
+      g.restore();
     };
+    /** Rosy cheeks, on top of the sprite's own. */
+    const blush = (e: Entry, x0: number, y0: number, w: number, sx: number, sy: number) => {
+      if (!e.pose?.blush) return;
+      g.fillStyle = '#ff5c8c';
+      g.fillRect(x0 + (e.left ? w - sx - 3 : sx), y0 + sy, 3, 2);
+    };
+    const lying = (e: Entry) => e.a.dizzy === true && !e.pose;
+    const stars = (cx: number, top: number) => {
+      for (let i = 0; i < 3; i++) {
+        const k = (this.#still ? 0 : t * 3.2) + i * 2.094;
+        const x = Math.round(cx + Math.cos(k) * 9);
+        const y = Math.round(top - 3 + Math.sin(k) * 2.5);
+        g.fillStyle = '#7a4a10';
+        g.fillRect(x - 1, y - 1, 3, 3);
+        g.fillRect(x - 2, y, 5, 1);
+        g.fillRect(x, y - 2, 1, 5);
+        g.fillStyle = '#ffe060';
+        g.fillRect(x - 1, y, 3, 1);
+        g.fillRect(x, y - 1, 1, 3);
+      }
+    };
+    const stateOf = (e: Entry): LabelPos['state'] =>
+      e.pose ? 'awake' : e.a.dizzy ? 'dizzy' : e.a.asleep ? 'asleep' : 'awake';
 
-    const drawTurtle = (e: (typeof sandy)[number]) => {
-      const fr = frame(e.a, 5, e.a.asleep || e.tuck);
-      const cv = sprite('turtle', fr, expr(e.a, e.i), e.tuck, e.a.design);
+    const drawTurtle = (e: Entry) => {
+      const tuck = e.pose?.tuck === true;
+      const flat = lying(e);
+      const rest = e.pose ? !e.pose.moving : e.a.asleep || flat || this.#held === e.a.id;
+      const fr = frame(5, rest);
+      const cv = sprite('turtle', fr, expr(e), tuck, e.a.design);
       const x0 = Math.round(e.x - cv.width / 2);
-      const y0 = Math.round(e.y - cv.height) + hop(e.a);
+      // On its back, the shell's top is what touches the sand.
+      const y0 = Math.round(e.y - cv.height) + hop(e) + (flat ? 3 : 0);
       shadow(e.x - 1, e.y - 1, 10, 2, '#4a2e3a', 0.28);
-      blit(cv, x0, y0, e.left);
-      wear(e.a, fr, e.tuck, x0, y0, cv.width, e.left);
-      if (e.a.asleep) zzz(x0 + cv.width - 6, y0);
+      blit(cv, x0, y0, e.left, flat);
+      wear(e.a, fr, tuck, x0, y0, cv.width, e.left, flat ? cv.height : 0);
+      blush(e, x0, y0, cv.width, 20, 9);
+      if (flat) stars(x0 + (cv.width >> 1), y0);
+      else if (e.a.asleep && !e.pose) zzz(x0 + cv.width - 6, y0);
       placed.push({
         a: e.a,
         x: e.x,
@@ -568,23 +678,27 @@ export class PoolEngine {
       labels.push({
         id: e.a.id,
         x: x0 + 2,
-        y: y0 - 1,
-        state: e.a.asleep ? 'asleep' : e.tuck ? 'hiding' : 'awake',
+        y: y0 - (flat ? 9 : 1),
+        state: stateOf(e),
+        cx: x0 + (cv.width >> 1),
+        cy: y0 + (cv.height >> 1),
       });
     };
 
-    const drawBall = (e: (typeof sandy)[number]) => {
+    const drawBall = (e: Entry) => {
       const R = BALL_R;
-      const fr = frame(e.a, 6, e.a.asleep);
-      const cv = sprite('fish', fr, expr(e.a, e.i), false, e.a.design);
+      const flat = lying(e);
+      const rest = (e.a.asleep && !e.pose) || flat;
+      const fr = frame(6, rest);
+      const cv = sprite('fish', fr, expr(e), false, e.a.design);
       const cx = Math.round(e.x);
-      const cy = Math.round(e.y) - R + hop(e.a);
+      const cy = Math.round(e.y) - R + hop(e);
       const inR = (x: number, y: number, r: number) => x * x + y * y <= r * r + r * 0.8;
       const each = (fn: (x: number, y: number) => void) => {
         for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) fn(x, y);
       };
       shadow(cx + 1, Math.round(e.y) + 1, R - 2, 2, '#4a2e3a', 0.26);
-      const surf = 2 + (e.a.asleep || this.#still ? 0 : Math.round(Math.sin(t * 3) * 0.6));
+      const surf = 2 + (rest || this.#still ? 0 : Math.round(Math.sin(t * 3) * 0.6));
       each((x, y) => {
         if (!inR(x, y, R - 1)) return;
         g.globalAlpha = y === surf + 1 ? 0.85 : y > surf ? 0.5 : 0.16;
@@ -593,10 +707,10 @@ export class PoolEngine {
       });
       g.globalAlpha = 1;
       const fx = cx - (cv.width >> 1);
-      const fy =
-        cy - (cv.height >> 1) + 1 + (e.a.asleep || this.#still ? 0 : Math.floor(t * 2) % 2);
-      blit(cv, fx, fy, e.left);
-      wear(e.a, fr, false, fx, fy, cv.width, e.left);
+      const fy = cy - (cv.height >> 1) + 1 + (rest || this.#still ? 0 : Math.floor(t * 2) % 2);
+      blit(cv, fx, fy, e.left, flat);
+      wear(e.a, fr, false, fx, fy, cv.width, e.left, flat ? cv.height : 0);
+      blush(e, fx, fy, cv.width, 12, 8);
       g.fillStyle = '#5ec0e6';
       g.globalAlpha = 0.22;
       each((x, y) => {
@@ -638,7 +752,8 @@ export class PoolEngine {
         );
       }
       g.globalAlpha = 1;
-      if (e.a.asleep) zzz(cx + R - 4, cy - R);
+      if (flat) stars(cx, cy - R);
+      else if (rest) zzz(cx + R - 4, cy - R);
       placed.push({
         a: e.a,
         x: e.x,
@@ -652,8 +767,10 @@ export class PoolEngine {
       labels.push({
         id: e.a.id,
         x: cx - R + 2,
-        y: cy - R - 1,
-        state: e.a.asleep ? 'asleep' : 'awake',
+        y: cy - R - (flat ? 9 : 1),
+        state: stateOf(e),
+        cx,
+        cy,
       });
     };
 
@@ -662,16 +779,20 @@ export class PoolEngine {
       .forEach((e) => (e.a.kind === 'turtle' ? drawTurtle(e) : drawBall(e)));
 
     for (const e of swimmers) {
-      const fr = frame(e.a, 6, e.a.asleep);
-      const cv = sprite('fish', fr, expr(e.a, e.i), false, e.a.design);
+      const flat = lying(e);
+      const rest = (e.a.asleep && !e.pose) || flat;
+      const fr = frame(6, rest);
+      const cv = sprite('fish', fr, expr(e), false, e.a.design);
       const x0 = Math.round(e.x - cv.width / 2);
-      const y0 = Math.round(e.y - cv.height / 2) + hop(e.a);
+      const y0 = Math.round(e.y - cv.height / 2) + hop(e);
       shadow(e.x, e.y + 6, 6, 1.5, paletteFor(s.season, s.weather).pool[0]!, 0.6);
-      blit(cv, x0, y0, e.left);
-      wear(e.a, fr, false, x0, y0, cv.width, e.left);
+      blit(cv, x0, y0, e.left, flat);
+      wear(e.a, fr, false, x0, y0, cv.width, e.left, flat ? cv.height : 0);
+      blush(e, x0, y0, cv.width, 12, 8);
       if (!this.#still && Math.random() < 0.004)
         this.#rings.push({ x: x0 + (cv.width >> 1), y: y0 + (cv.height >> 1), t });
-      if (e.a.asleep) zzz(x0 + cv.width - 6, y0);
+      if (flat) stars(x0 + (cv.width >> 1), y0);
+      else if (rest) zzz(x0 + cv.width - 6, y0);
       placed.push({
         a: e.a,
         x: e.x,
@@ -682,7 +803,14 @@ export class PoolEngine {
         cy: y0 + (cv.height >> 1),
         top: y0,
       });
-      labels.push({ id: e.a.id, x: x0 + 2, y: y0 - 1, state: e.a.asleep ? 'asleep' : 'awake' });
+      labels.push({
+        id: e.a.id,
+        x: x0 + 2,
+        y: y0 - (flat ? 9 : 1),
+        state: stateOf(e),
+        cx: x0 + (cv.width >> 1),
+        cy: y0 + (cv.height >> 1),
+      });
     }
     this.#placed = placed;
 
@@ -692,7 +820,7 @@ export class PoolEngine {
     if (h) {
       const a = placed.find((p) => p.a.id === h.from);
       const b = placed.find((p) => p.a.id === h.to);
-      const k = Math.min(1, (t - h.t) / 1.3);
+      const k = this.#still ? 1 : Math.min(1, (ct - h.t) / 1.3);
       if (a && b)
         g.drawImage(
           H,
@@ -701,18 +829,138 @@ export class PoolEngine {
         );
       if (k >= 1 || !a || !b) {
         this.#heart = null;
-        this.#happy.set(h.to, t + 1.4);
+        this.#happy.set(h.to, ct + 1.4);
       }
     }
     for (const p of placed) {
       const until = this.#happy.get(p.a.id) ?? -1;
-      if (until <= t) continue;
-      const u = Math.round((1.4 - (until - t)) * 10);
-      g.globalAlpha = clamp((until - t) / 0.6);
+      if (until <= ct) continue;
+      const u = this.#still ? 0 : Math.round((1.4 - (until - ct)) * 10);
+      g.globalAlpha = clamp((until - ct) / 0.6);
       for (let i = 0; i < 3; i++) g.drawImage(H, p.cx - 14 + i * 9, p.top - 8 - u - i * 2);
       g.globalAlpha = 1;
     }
+    this.#drawMarks(ct);
     this.#onLabels(labels);
+  }
+
+  /** Move the current hit or kiss along. Returns both characters, posed, while one is playing. */
+  #stepAntic(L: Layout, base: readonly Entry[]): [Entry, Entry] | null {
+    this.#antic ??= this.#queue.shift() ?? null;
+    let p = this.#antic;
+    if (!p) return null;
+    const find = (id: string) => base.find((e) => e.a.id === id);
+    const from = find(p.from);
+    const to = find(p.to);
+    if (!from || !to) {
+      this.#antic = null;
+      p.done();
+      return null;
+    }
+    const ct = this.#ct;
+    const land = (kind: AnticKind, x: number, y: number) => {
+      this.#onBeat(kind, from.a.id);
+      if (kind === 'hit')
+        for (let i = 0; i < 8; i++) this.#sparks.push({ x, y, a: i * 0.785 + 0.3, t: ct });
+      else
+        for (let i = 0; i < 6; i++)
+          this.#kisses.push({ x: x + ((i * 5) % 13) - 6, y: y - 6, t: ct + i * 0.2 });
+    };
+    if (this.#still) {
+      // Reduced motion: nobody moves, just the marks.
+      const y = to.a.kind === 'fish' && !to.a.ball ? to.y : to.y - 10;
+      land(p.kind, to.x, y);
+      this.#antic = null;
+      p.done();
+      return null;
+    }
+    if (!p.plan) {
+      const stand = (e: Entry): Stand => ({
+        kind: e.a.kind,
+        ball: e.a.ball,
+        x: e.x,
+        y: e.y,
+        left: e.left,
+      });
+      p.plan = planAntic(p.kind, stand(from), stand(to), L);
+      p.at = ct;
+    }
+    const plan = p.plan;
+    let now = ct - p.at;
+    const then = this.#queue[0];
+    // The same again: carry on from here instead of going home and coming back.
+    if (now >= plan.rejoin && then?.kind === p.kind && then.from === p.from && then.to === p.to) {
+      this.#queue.shift();
+      p.done();
+      now = plan.again;
+      p = this.#antic = {
+        ...then,
+        plan,
+        at: ct - now,
+        splashed: plan.splashes.filter((s) => s.t <= now).length,
+      };
+    }
+    for (let s = plan.splashes[p.splashed]; s && now >= s.t; s = plan.splashes[++p.splashed])
+      this.#rings.push(
+        { x: Math.round(s.x), y: Math.round(s.y), t: this.#t },
+        { x: Math.round(s.x), y: Math.round(s.y), t: this.#t - 0.25 },
+      );
+    const pose = (e: Entry, at: Pose): Entry => ({
+      a: e.a,
+      i: e.i,
+      x: at.x,
+      y: at.y,
+      left: at.left,
+      roll: at.x / BALL_R,
+      pose: at,
+    });
+    const a = pose(from, plan.from(now));
+    const b = pose(to, plan.to(now));
+    if (!p.beaten && now >= plan.beat) {
+      p.beaten = true;
+      const mid = (e: Entry) => (e.a.kind === 'fish' && !e.pose?.ball ? e.y : e.y - 11);
+      land(p.kind, (a.x + b.x) / 2, (mid(a) + mid(b)) / 2);
+    }
+    if (now >= plan.end) {
+      this.#antic = null;
+      p.done();
+      return null;
+    }
+    return [a, b];
+  }
+
+  /** The burst of a bonk and the little hearts of a kiss. */
+  #drawMarks(ct: number): void {
+    const g = this.#g;
+    this.#sparks = this.#sparks.filter((s) => ct - s.t < 0.45);
+    for (const s of this.#sparks) {
+      const r = this.#still ? 9 : 4 + (ct - s.t) * 26;
+      const x = Math.round(s.x + Math.cos(s.a) * r);
+      const y = Math.round(s.y + Math.sin(s.a) * r * 0.8);
+      g.fillStyle = '#7a4a10';
+      g.fillRect(x - 1, y - 1, 4, 4);
+      g.fillStyle = '#ffe060';
+      g.fillRect(x, y, 2, 2);
+    }
+    this.#kisses = this.#kisses.filter((h) => ct - h.t < 1.5);
+    for (const h of this.#kisses) {
+      const k = ct - h.t;
+      if (k < 0) continue;
+      const x = Math.round(h.x + (this.#still ? 0 : Math.sin(k * 4 + h.x) * 2));
+      const y = Math.round(h.y - (this.#still ? 4 : k * 13));
+      g.globalAlpha = clamp((1.5 - k) / 0.5);
+      g.fillStyle = '#6a1a34';
+      g.fillRect(x - 1, y, 7, 3);
+      g.fillRect(x, y - 1, 5, 5);
+      g.fillRect(x + 1, y + 4, 3, 1);
+      g.fillStyle = '#ff6a92';
+      g.fillRect(x, y, 2, 1);
+      g.fillRect(x + 3, y, 2, 1);
+      g.fillRect(x, y + 1, 5, 1);
+      g.fillRect(x + 1, y + 2, 3, 1);
+      g.fillRect(x + 2, y + 3, 1, 1);
+    }
+    g.globalAlpha = 1;
   }
 
   #weather(L: Layout, t: number, dt: number): void {

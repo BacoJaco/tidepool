@@ -338,6 +338,24 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(res.status).toBe(403);
   });
 
+  it('keeps hits and kisses waiting until the other person has seen them', async () => {
+    const { fish, turtle, spaceId } = await pair();
+    const clientId = crypto.randomUUID();
+    expect((await fish.ds.sendPoke(spaceId, 'hit', clientId)).ok).toBe(true);
+    // A retry with the same client id lands once.
+    expect((await fish.ds.sendPoke(spaceId, 'hit', clientId)).ok).toBe(true);
+    expect((await fish.ds.sendPoke(spaceId, 'kiss', crypto.randomUUID())).ok).toBe(true);
+    const own = await fish.ds.listPokes();
+    expect(own.ok && own.value).toEqual([]);
+
+    const waiting = await turtle.ds.listPokes();
+    if (!waiting.ok) throw new Error(`listPokes failed: ${waiting.error.code}`);
+    expect(waiting.value.map((p) => p.kind)).toEqual(['hit', 'kiss']);
+    expect((await turtle.ds.markPokesSeen(waiting.value.map((p) => p.id))).ok).toBe(true);
+    const after = await turtle.ds.listPokes();
+    expect(after.ok && after.value).toEqual([]);
+  });
+
   it('sends hearts and keeps notification choices', async () => {
     const { fish, turtle, spaceId } = await pair();
     const since = new Date(Date.now() - 60_000).toISOString();

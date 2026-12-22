@@ -36,20 +36,44 @@ export const SCORES: Record<ChimeId, readonly Note[]> = {
   ],
 };
 
+/** Sounds that go with a hit and a kiss on the beach. */
+export const EFFECTS: Record<'bonk' | 'smooch', readonly Note[]> = {
+  // A hollow knock: a quick drop in pitch with a click on top.
+  bonk: [
+    { at: 0, freq: 420, to: 120, wave: 'triangle', length: 0.18, level: 1 },
+    { at: 0, freq: 900, to: 300, wave: 'square', length: 0.05, level: 0.5 },
+  ],
+  // A squeaky peck: up quickly, then a small pop.
+  smooch: [
+    { at: 0, freq: 700, to: 1700, wave: 'sine', length: 0.14, level: 0.8 },
+    { at: 0.13, freq: 1500, to: 600, wave: 'sine', length: 0.08, level: 0.9 },
+  ],
+};
+
 /** Square waves sound much louder than sines at the same level. */
 const WAVE_GAIN: Partial<Record<OscillatorType, number>> = { square: 0.35, sine: 1 };
 
 let ctx: AudioContext | null = null;
 
 /** Play a chime at `volume` (0–1). Never throws: no audio device just means no sound. */
-export async function playChime(id: ChimeId = 'bloop', volume = 0.6): Promise<void> {
+export function playChime(id: ChimeId = 'bloop', volume = 0.6): Promise<void> {
+  return playNotes(SCORES[id] ?? SCORES.bloop, volume);
+}
+
+/** Play a hit's or a kiss's sound. Skipped where the browser wants a tap before any sound. */
+export async function playEffect(id: keyof typeof EFFECTS, volume = 0.6): Promise<void> {
+  if (ctx?.state !== 'running' && navigator.userActivation?.hasBeenActive === false) return;
+  await playNotes(EFFECTS[id], volume);
+}
+
+async function playNotes(notes: readonly Note[], volume: number): Promise<void> {
   const v = Math.max(0, Math.min(1, volume));
   if (v === 0) return;
   try {
     ctx ??= new AudioContext();
     if (ctx.state === 'suspended') await ctx.resume();
     const t0 = ctx.currentTime + 0.01;
-    for (const n of SCORES[id] ?? SCORES.bloop) {
+    for (const n of notes) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = n.wave;

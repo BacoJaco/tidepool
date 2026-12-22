@@ -26,7 +26,7 @@ data.json   everything you can see in Tidepool: both profiles, your space, the d
             questions and answers, snapshots, scrapbook memories, your ideas and plans.
 photos/     the original photos. Each photo in data.json has a "file" field naming its file.
 
-Hearts aren't included: they only last a day. Times are UTC (ISO 8601).
+Hearts, hits and kisses aren't included: they don't last. Times are UTC (ISO 8601).
 `;
 
 const safe = (s: string) =>

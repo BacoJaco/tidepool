@@ -35,6 +35,7 @@ export function createBackend(cfg: BackendConfig): {
     server.autoPartnerMs = 3000;
     server.demoHeartMs = 60_000;
     server.demoAnswerMs = 20_000;
+    server.demoPokeBackMs = 9_000;
     server.demoSnapMs = 30_000;
     server.demoScrapbookMs = 8_000;
     if (typeof OffscreenCanvas !== 'undefined') server.demoPhoto = drawDemoPhoto;

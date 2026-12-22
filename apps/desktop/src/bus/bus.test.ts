@@ -131,6 +131,7 @@ describe('popupViewModel', () => {
     lastSyncAt: null,
     error: null,
     pings: [],
+    pokes: [],
     today: null,
     history: [],
     pendingAnswer: null,

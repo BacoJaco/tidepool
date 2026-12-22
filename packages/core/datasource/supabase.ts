@@ -23,6 +23,8 @@ import type {
   HistoryDay,
   Invite,
   Ping,
+  Poke,
+  PokeKind,
   Prompt,
   Profile,
   ProfileInput,
@@ -166,6 +168,7 @@ const REALTIME_TABLES = [
   'prompt_answers',
   'snapshots',
   'pings',
+  'pokes',
   'scrapbook_entries',
   'scrapbook_photos',
   'bucket_items',
@@ -784,6 +787,51 @@ export class SupabaseDataSource implements DataSource {
         await this.client.from('pings').select('*').eq('client_id', clientId).single(),
       );
       return toPing(row);
+    });
+  }
+
+  listPokes(): Promise<Result<Poke[]>> {
+    return attempt(async () => {
+      const { data } = await this.client.auth.getSession();
+      const me = data.session?.user.id;
+      if (!me) return [];
+      const rows = unwrap(
+        await this.client
+          .from('pokes')
+          .select('id, kind, created_at')
+          .is('seen_at', null)
+          .neq('created_by', me)
+          .order('created_at', { ascending: true })
+          .limit(500),
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        kind: r.kind === 'kiss' ? 'kiss' : 'hit',
+        createdAt: r.created_at,
+      }));
+    });
+  }
+
+  async sendPoke(spaceId: string, kind: PokeKind, clientId: string): Promise<Result<void>> {
+    const res = await attempt(async () => {
+      unwrapMaybe(
+        await this.client.from('pokes').insert({ space_id: spaceId, kind, client_id: clientId }),
+      );
+    });
+    // Already sent (a retry after a lost reply).
+    return !res.ok && res.error.code === 'conflict' ? ok(undefined) : res;
+  }
+
+  markPokesSeen(ids: readonly string[]): Promise<Result<void>> {
+    return attempt(async () => {
+      // In small groups: the ids go in the address, which has a length limit.
+      for (let i = 0; i < ids.length; i += 50)
+        unwrapMaybe(
+          await this.client
+            .from('pokes')
+            .update({ seen_at: new Date().toISOString() })
+            .in('id', ids.slice(i, i + 50)),
+        );
     });
   }
 

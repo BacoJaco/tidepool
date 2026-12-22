@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
-  import { heartsToday, nextPlan, t } from '@tidepool/core';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { heartsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
@@ -53,6 +54,20 @@
     const res = await sync.sendHeart();
     return res.ok ? null : res.error.message;
   }
+
+  async function sendPoke(kind: PokeKind): Promise<string | null> {
+    const res = await sync.sendPoke(kind);
+    return res.ok ? null : res.error.message;
+  }
+
+  /** False while the window is hidden in the tray or minimised: hits and kisses wait. */
+  async function watching(): Promise<boolean> {
+    if (document.visibilityState !== 'visible') return false;
+    if (!isTauri()) return true;
+    const win = getCurrentWindow();
+    return (await win.isVisible()) && !(await win.isMinimized());
+  }
+
   const TOUR_KEY = 'tidepool.tourDone';
 
   const readTour = () => {
@@ -161,6 +176,10 @@
     decor={!(ready && home)}
     onHeart={() => void sendHeart()}
     {heartsIn}
+    pokes={$sync.pokes}
+    onPoke={sendPoke}
+    onPokesSeen={(ids) => void sync.markPokesSeen(ids)}
+    {watching}
   />
 </div>
 

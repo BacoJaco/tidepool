@@ -186,6 +186,15 @@ export interface Ping {
   readonly createdAt: string;
 }
 
+export type PokeKind = 'hit' | 'kiss';
+
+/** Something you did to your partner's character, waiting to play on their screen. */
+export interface Poke {
+  readonly id: string;
+  readonly kind: PokeKind;
+  readonly createdAt: string;
+}
+
 /**
  * A label from when the bucket list was four lists. It isn't shown any more; it's kept so nothing
  * is lost, and it still picks the starting tags of a memory.
@@ -338,6 +347,13 @@ export interface DataSource {
   listPings(since: string): Promise<Result<Ping[]>>;
   /** `clientId` makes a retried send land once. Fails with 'rate_limited' past 30 per 10 min. */
   sendPing(spaceId: string, clientId: string): Promise<Result<Ping>>;
+
+  // Hits and kisses. They wait on the server until the other person has seen them.
+  /** Your partner's that haven't played for you yet, oldest first. */
+  listPokes(): Promise<Result<Poke[]>>;
+  /** `clientId` makes a retried send land once. Fails with 'rate_limited' past 60 per 10 min. */
+  sendPoke(spaceId: string, kind: PokeKind, clientId: string): Promise<Result<void>>;
+  markPokesSeen(ids: readonly string[]): Promise<Result<void>>;
 
   // Bucket list. The server stamps done_at/done_by when an item is checked off.
   /** Every item, by category then sort. */
