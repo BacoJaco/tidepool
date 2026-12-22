@@ -1,56 +1,40 @@
 <script lang="ts">
-  // A speech bubble over your character: send a heart, a kiss or a hit. Under each is how many
-  // you've both sent today. It stays open, so several in a row are easy.
+  // A rainbow over your character: send a kiss, a heart or a hit. It stays open, so several in a
+  // row are easy.
   import { t } from '@tidepool/core/i18n';
   import { onMount } from 'svelte';
+  import { ARCH, ARCH_H, ARCH_W } from '../look/arch.ts';
   import Icon from './Icon.svelte';
 
-  type Action = 'heart' | 'kiss' | 'hit';
+  type Action = 'kiss' | 'heart' | 'hit';
 
   let {
     x,
     y,
     width,
-    away = false,
-    counts,
-    partnerName,
     dizzy = false,
     onAct,
     onClose,
   }: {
-    /** Where the tail points, and how wide the beach is, in CSS pixels. */
+    /** The top of your character's name tag, and how wide the beach is, in CSS pixels. */
     x: number;
     y: number;
     width: number;
-    /** Your character has left its place for a moment, so there's nobody to point at. */
-    away?: boolean;
-    counts: Record<Action, { mine: number; theirs: number }> | null;
-    partnerName: string;
     /** Your partner was hit too often and can't be hit for now. */
     dizzy?: boolean;
     onAct: (action: Action) => void;
     onClose: () => void;
   } = $props();
 
-  const ACTIONS: readonly Action[] = ['heart', 'kiss', 'hit'];
+  /** Left to right. */
+  const ACTIONS: readonly Action[] = ['kiss', 'heart', 'hit'];
 
   let root: HTMLDivElement;
   let w = $state(0);
-  /** Kept inside the beach; the tail still points at your character. */
   const left = $derived(Math.max(4, Math.min(x - w / 2, width - w - 4)));
 
   const nameOf = (action: Action) =>
     t(action === 'hit' && dizzy ? 'action.dizzy' : `action.${action}`);
-  const labelOf = (action: Action) => {
-    const n = counts?.[action];
-    if (!n) return nameOf(action);
-    return t('action.label', {
-      action: nameOf(action),
-      mine: n.mine,
-      name: partnerName,
-      theirs: n.theirs,
-    });
-  };
 
   function act(action: Action) {
     navigator.vibrate?.(30);
@@ -76,94 +60,103 @@
 />
 
 <div
-  class="glass bubble"
+  class="arch"
   role="group"
   aria-label={t('action.title')}
   bind:this={root}
   bind:offsetWidth={w}
+  style:--w={ARCH_W}
+  style:--h={ARCH_H}
   style:left="{left}px"
   style:top="{y}px"
 >
-  {#each ACTIONS as action (action)}
-    {@const n = counts?.[action]}
+  {#each ACTIONS as action, i (action)}
+    {@const part = ARCH.parts[i]!}
     <button
       type="button"
       disabled={action === 'hit' && dizzy}
       title={nameOf(action)}
-      aria-label={labelOf(action)}
+      aria-label={nameOf(action)}
+      style:clip-path={part.clip}
       onclick={() => act(action)}
     >
-      <Icon name={action} />
-      <span class="small counts">
-        {#if n && (n.mine || n.theirs)}
-          <span class="mine">{n.mine}</span>
-          <span class="theirs">{n.theirs}</span>
-        {/if}
+      <svg viewBox="0 0 {ARCH_W} {ARCH_H}" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="currentColor" d={part.fill} />
+      </svg>
+      <span
+        class="icon"
+        style:left="calc({2 * (part.x - 6)} * var(--P))"
+        style:top="calc({2 * (part.y - 6)} * var(--P))"
+      >
+        <Icon name={action} />
       </span>
     </button>
   {/each}
-  {#if !away}
-    <svg
-      viewBox="0 0 9 6"
-      shape-rendering="crispEdges"
-      aria-hidden="true"
-      style:left="calc({x - left}px - 15 * var(--P))"
-    >
-      <path fill="var(--frame-line)" d="M0 1h9v1h-1v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1v-1h-1z" />
-      <path fill="var(--frame-shade)" d="M1 0h7v1h-7z" />
-      <path fill="var(--glass)" d="M1 1h7v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1z" />
-    </svg>
-  {/if}
+  <svg viewBox="0 0 {ARCH_W} {ARCH_H}" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="var(--frame-hi)" d={ARCH.light} />
+    <path fill="var(--frame-shade)" d={ARCH.shade + ARCH.rule} />
+    <path fill="var(--frame-line)" d={ARCH.line} />
+  </svg>
 </div>
 
 <style>
-  .bubble {
-    /* The same chunky pixels as the icons in it. */
-    --frame-w: calc(6 * var(--P));
+  .arch {
     position: absolute;
     z-index: 2;
-    display: flex;
-    width: max-content;
-    padding: 0;
-    transform: translateY(calc(-100% - 12 * var(--P)));
+    width: calc(2 * var(--w) * var(--P));
+    height: calc(2 * var(--h) * var(--P));
+    transform: translateY(calc(-100% - 2 * var(--P)));
+    pointer-events: none;
     animation: pop 120ms steps(3);
   }
   @keyframes pop {
     from {
-      transform: translateY(calc(-100% - 4 * var(--P)));
+      transform: translateY(calc(-100% + 6 * var(--P)));
     }
-  }
-  button {
-    display: grid;
-    justify-items: center;
-    min-width: var(--hit);
-    padding: calc(2 * var(--P)) calc(5 * var(--P)) 0;
-    border: 0;
-    border-image: none;
-    color: var(--ink-soft);
-  }
-  button:hover:not(:disabled) {
-    color: var(--ink);
-  }
-  button:active:not(:disabled) {
-    color: var(--accent-strong);
-  }
-  .counts {
-    display: flex;
-    gap: calc(5 * var(--P));
-    height: var(--lh-small);
-  }
-  .mine {
-    color: var(--accent-strong);
-  }
-  .theirs {
-    color: var(--partner-strong);
   }
   svg {
     position: absolute;
-    top: 100%;
-    width: calc(18 * var(--P));
-    height: calc(12 * var(--P));
-    margin-top: calc(2 * var(--P));
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* The button's own colour paints its part of the rainbow; the icon has its own. */
+  button,
+  button:disabled {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-image: none;
+    background: none;
+    color: var(--glass);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .icon {
+    position: absolute;
+    color: var(--ink-soft);
+  }
+  button:disabled .icon {
+    opacity: 0.35;
+  }
+  @media (hover: hover) {
+    button:hover:not(:disabled) {
+      color: color-mix(in srgb, var(--accent) 35%, var(--glass));
+    }
+    button:hover:not(:disabled) .icon {
+      color: var(--accent-strong);
+    }
+  }
+  /* The outline would be clipped, so the whole part takes your colour instead. */
+  button:focus-visible,
+  button:active:not(:disabled) {
+    outline: none;
+    color: var(--accent);
+  }
+  button:focus-visible .icon,
+  button:active:not(:disabled) .icon {
+    color: var(--on-accent);
   }
 </style>

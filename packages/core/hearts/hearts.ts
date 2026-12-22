@@ -61,6 +61,21 @@ export function actionsToday(
   return { heart: heartsToday(s.pings, me, now, timeZone), kiss: of('kiss'), hit: of('hit') };
 }
 
+/** When your partner last sent a heart, kiss or hit today, as epoch ms; 0 if they haven't. */
+export function lastTouch(
+  s: Parameters<typeof actionsToday>[0],
+  me: string,
+  now: Date,
+  timeZone: string,
+): number {
+  const from = startOfDay(now, timeZone);
+  return [...s.pings, ...s.recentPokes]
+    .filter((p) => p.createdBy !== me)
+    .map((p) => Date.parse(p.createdAt))
+    .filter((at) => at >= from)
+    .reduce((a, b) => Math.max(a, b), 0);
+}
+
 export const BURST_MS = 60_000;
 
 /**

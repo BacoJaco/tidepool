@@ -47,7 +47,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 Both apps have three sections, plus Settings behind the gear in the top corner:
 
-- **Beach**: the scene and a slim bar for today's question and snapshots. The bar opens each one in a panel, and shrinks to a check mark once you've both done both and looked.
+- **Beach**: the scene and a Today button, which opens today's hearts, kisses and hits, the question and the snapshots in a panel. A coral dot on it means the question needs your answer, or your partner sent something you haven't looked at on this device (`packages/ui/data/today.ts`).
 - **Us**: everything you've shared, newest first (`packages/ui/data/timeline.ts`). Memories are cards; each day's answers and snapshots share one row that opens. Search and tags sit behind the search button.
 - **Next**: one list of things to do together. Items with a date count down; the rest wait under Someday.
 
@@ -65,7 +65,7 @@ The phone menu also has a camera button for today's snapshot (`apps/phone/src/ta
 - `SyncService` holds today's question and the history (newest first), refreshes just after the rollover, and reports your partner's answer once per day through `onPartnerAnswered` (a watermark in the cache stops repeats after a restart).
 - Answering offline puts the answer in the outbox ("Will send when online"); its outbox id is the row's `client_id`, so a retry lands once. Answering twice counts as success and keeps the first answer.
 - Drafts are saved per day in the cache every 2 s and when the box loses focus or the window hides. The popup saves through the bus, so closing it never loses text.
-- Today's card opens from the Beach bar. Past days, with both answers side by side, are in Us, where search covers the cached questions and answers.
+- Today's card opens from the Today button on the Beach. Past days, with both answers side by side, are in Us, where search covers the cached questions and answers.
 - Desktop: the tray shows the unread dot while your partner has answered and you haven't, and a notification says so (switchable; silent during quiet hours). It never includes the answer.
 - Either person can move the shared day's timezone in Settings → Account. Today's question stays; the next arrives at midnight in the new timezone.
 
@@ -116,7 +116,7 @@ The phone menu also has a camera button for today's snapshot (`apps/phone/src/ta
 
 ## Hits and kisses
 
-- Action, the last button in the bottom bar, opens a speech bubble over your character (`ActionMenu`) with Heart, Kiss and Hit, each with today's count for both of you (`actionsToday`). Hits and kisses are rows in `pokes` (`SyncService.sendPoke`, 60 per 10 minutes), a table of its own so older versions don't count them as hearts and nothing is pushed to a phone.
+- Action, the last button in the bottom bar, opens a rainbow over your character (`ActionMenu`) with Kiss, Heart and Hit. Today's counts for both of you (`actionsToday`) are on the Today page. Hits and kisses are rows in `pokes` (`SyncService.sendPoke`, 60 per 10 minutes), a table of its own so older versions don't count them as hearts and nothing is pushed to a phone.
 - A row waits with `seen_at` empty until the other person has the beach in front of them (on desktop, the window has to be showing). `PoolScene` then plays everything waiting, one animation per kind ("hit you 4 times!"), and `markPokesSeen` clears it on every device. Played rows are deleted after a day, unplayed ones after 30 days (`tidepool-poke-cleanup`).
 - `scene/antics.ts` works out where both characters are at each moment, for a swimming fish, a fish in its ball and a turtle; `PoolEngine.play` queues and draws them. The same action again starts from where the last one ended. With reduced motion nobody moves and the screen doesn't shake.
 - Five hits within a minute make a character dizzy for a minute (`scene/dizzy.ts`). Each device works this out for itself. Hitting or kissing gets you back on your feet.

@@ -249,7 +249,7 @@ export class PoolEngine {
     this.#queue.push({ kind, from, to, done, plan: null, at: 0, beaten: false, splashed: 0 });
   }
 
-  /** Keep a character where it is, while its bubble of actions is open. */
+  /** Keep a character where it is, while its rainbow of actions is open. */
   hold(id: string | null): void {
     this.#held = id;
   }

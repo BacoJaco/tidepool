@@ -1,12 +1,11 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { actionsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
+  import { nextPlan, t, type PokeKind } from '@tidepool/core';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
   import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
   import UsPage from '@tidepool/ui/components/UsPage.svelte';
-  import { readSeenDay, saveSeenDay, todayDone } from '@tidepool/ui/data/today.ts';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -54,7 +53,7 @@
     return res.ok ? null : res.error.message;
   }
 
-  /** The bubble of actions is open over your character. */
+  /** The rainbow of actions is open over your character. */
   let acting = $state(false);
 
   async function sendPoke(kind: PokeKind): Promise<string | null> {
@@ -139,18 +138,8 @@
   } as const;
   /** Today's question and snapshots open over the beach. */
   const today = $derived(page === 'question' || page === 'snap' || page === 'today' ? page : null);
-  let seenDay = $state(readSeenDay());
-  $effect(() => {
-    const t = $sync.today;
-    if (today && t && todayDone(t) && seenDay !== t.day) saveSeenDay((seenDay = t.day));
-  });
   const home = $derived(page === 'home');
   const next = $derived(nextPlan($sync.bucket, now));
-  const counts = $derived(
-    $sync.session && $sync.me
-      ? actionsToday($sync, $sync.session.userId, now, $sync.me.timezone)
-      : null,
-  );
   // Paired as Onboarding decides it; before that its cards cover the beach, so no name tags.
   const paired = $derived(
     ($sync.space?.memberIds.length ?? 0) >= 2 || $sync.space?.status === 'dissolved',
@@ -173,7 +162,6 @@
 <div class="backdrop">
   <PoolScene
     bind:acting
-    {counts}
     me={$sync.me}
     partner={$sync.partner}
     weather={sceneWeather(live.me)}
@@ -247,7 +235,7 @@
       {/if}
       <div class="bottom">
         {#if home && $sync.partner}
-          <TodayBar app={$sync} {seenDay} onOpen={(what) => go(`/${what}`)} />
+          <TodayBar app={$sync} onOpen={() => go('/today')} />
         {/if}
         <IconNav
           action={$sync.partner

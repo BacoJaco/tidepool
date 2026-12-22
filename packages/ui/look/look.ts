@@ -115,6 +115,7 @@ export function lookVars(
     '--field': frameURL({ o: g.o, h: g.sh, f: g.fld, s: g.hi }),
     '--glass': g.fill,
     '--frame-line': g.o,
+    '--frame-hi': g.hi,
     '--frame-shade': g.sh,
     '--page': g.page,
     '--ink': g.ink,

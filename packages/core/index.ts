@@ -93,7 +93,7 @@ export {
   type PreparedPhoto,
   type PhotoCodec,
 } from './images/photo.ts';
-export { actionsToday, heartsToday, HeartBurst, BURST_MS } from './hearts/hearts.ts';
+export { actionsToday, lastTouch, heartsToday, HeartBurst, BURST_MS } from './hearts/hearts.ts';
 export { createBackend, type BackendConfig } from './backend.ts';
 
 export const APP_NAME = 'Tidepool';

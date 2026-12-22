@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { actionsToday, Poke, PokeKind, Profile } from '@tidepool/core';
+  import type { Poke, PokeKind, Profile } from '@tidepool/core';
   import { t } from '@tidepool/core/i18n';
   import { DEFAULT_NOTIFY, DEFAULT_QUIET, inQuietHours, isPaused } from '@tidepool/core/prefs';
   import { onMount, untrack } from 'svelte';
@@ -22,7 +22,6 @@
     onPoke,
     onPokesSeen,
     acting = $bindable(false),
-    counts = null,
     watching = () => document.visibilityState === 'visible',
   }: {
     me: Profile | null;
@@ -41,10 +40,8 @@
     onPoke?: (kind: PokeKind) => Promise<string | null>;
     /** These are playing now. */
     onPokesSeen?: (ids: string[]) => void;
-    /** The bubble of actions is open over your character. */
+    /** The rainbow of actions is open over your character. */
     acting?: boolean;
-    /** Today's hearts, kisses and hits, shown in the bubble. */
-    counts?: ReturnType<typeof actionsToday> | null;
     /** Whether someone could see the scene now. Hits and kisses wait until it's true. */
     watching?: () => boolean | Promise<boolean>;
   } = $props();
@@ -363,9 +360,6 @@
       <ActionMenu
         {...spot}
         width={css.w}
-        away={mine?.l.away ?? false}
-        {counts}
-        partnerName={partner?.displayName ?? ''}
         dizzy={partnerDizzy}
         onAct={(action) => void (action === 'heart' ? sendHeart() : poke(action))}
         onClose={() => (acting = false)}

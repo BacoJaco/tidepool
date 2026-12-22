@@ -1,7 +1,9 @@
 <script lang="ts">
-  // Today's question, today's snapshots, or both, opened over the beach.
-  import { t, type Snapshot, type SyncService, type SyncState } from '@tidepool/core';
+  // Today's question, today's snapshots, or both with today's hearts, kisses and hits, opened over
+  // the beach.
+  import { actionsToday, t, type Snapshot, type SyncService, type SyncState } from '@tidepool/core';
   import { questionView } from '../data/question.ts';
+  import { afterLooking, readSeen, saveSeen, todayNews, type TodayPart } from '../data/today.ts';
   import Card from './Card.svelte';
   import Icon from './Icon.svelte';
   import QuestionCard from './QuestionCard.svelte';
@@ -17,7 +19,7 @@
   }: {
     sync: SyncService;
     app: SyncState;
-    show: 'question' | 'snap' | 'today';
+    show: TodayPart;
     /** Phones can take the photo; the desktop only shows it. */
     camera?: boolean;
     onClose: () => void;
@@ -29,6 +31,19 @@
     [app.today?.mySnapshot, app.today?.partnerSnapshot].filter((s): s is Snapshot => !!s),
   );
 
+  const NAMES = { heart: 'action.hearts', kiss: 'action.kisses', hit: 'action.hits' } as const;
+  const counts = $derived(
+    app.session && app.me && app.partner
+      ? actionsToday(app, app.session.userId, new Date(), app.me.timezone)
+      : null,
+  );
+
+  // Whatever arrives while this is open has been seen too.
+  $effect(() => {
+    const news = todayNews(app, new Date());
+    if (news) saveSeen(afterLooking(news, readSeen(), show));
+  });
+
   async function submit(body: string): Promise<string | null> {
     const res = await sync.submitAnswer(body);
     return res.ok ? null : res.error.message;
@@ -37,7 +52,7 @@
 
 <div class="stack page">
   <header class="glass head">
-    <Icon name={show === 'snap' ? 'snap' : 'question'} />
+    <Icon name={show} />
     <h2>
       {show === 'snap'
         ? t('snap.title')
@@ -49,6 +64,28 @@
       <Icon name="close" scale={1} />
     </button>
   </header>
+  {#if show === 'today' && counts}
+    <Card>
+      <div class="counts">
+        {#each ['heart', 'kiss', 'hit'] as const as action (action)}
+          {@const n = counts[action]}
+          <div
+            role="img"
+            aria-label={t('action.label', {
+              action: t(NAMES[action]),
+              mine: n.mine,
+              name: app.partner?.displayName ?? '',
+              theirs: n.theirs,
+            })}
+          >
+            <Icon name={action} />
+            <span class="mine">{n.mine}</span>
+            <span class="theirs">{n.theirs}</span>
+          </div>
+        {/each}
+      </div>
+    </Card>
+  {/if}
   {#if show !== 'snap' && view}
     <Card>
       <QuestionCard
@@ -85,5 +122,31 @@
     width: var(--hit);
     margin-left: auto;
     padding: 0;
+  }
+  .counts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    justify-items: center;
+  }
+  .counts > div {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    gap: calc(4 * var(--P)) calc(8 * var(--P));
+    color: var(--ink-soft);
+    font-family: var(--font-head);
+    font-size: var(--fs-head);
+    line-height: var(--lh-head);
+  }
+  .counts > div > :global(svg) {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  .mine {
+    color: var(--accent-strong);
+    text-align: right;
+  }
+  .theirs {
+    color: var(--partner-strong);
   }
 </style>

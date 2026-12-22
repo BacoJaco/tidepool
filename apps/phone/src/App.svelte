@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { actionsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
+  import { nextPlan, t, type PokeKind } from '@tidepool/core';
   import CornerButton from '@tidepool/ui/components/CornerButton.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
   import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
   import UsPage from '@tidepool/ui/components/UsPage.svelte';
-  import { readSeenDay, saveSeenDay, todayDone } from '@tidepool/ui/data/today.ts';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -36,18 +35,13 @@
   let heartsIn = $state(0);
   let now = $state(new Date());
   const next = $derived(nextPlan($sync.bucket, now));
-  const counts = $derived(
-    $sync.session && $sync.me
-      ? actionsToday($sync, $sync.session.userId, now, $sync.me.timezone)
-      : null,
-  );
 
   async function sendHeart(): Promise<string | null> {
     const res = await sync.sendHeart();
     return res.ok ? null : res.error.message;
   }
 
-  /** The bubble of actions is open over your character. */
+  /** The rainbow of actions is open over your character. */
   let acting = $state(false);
 
   async function sendPoke(kind: PokeKind): Promise<string | null> {
@@ -69,11 +63,6 @@
   const today = $derived(
     active === 'question' || active === 'snap' || active === 'today' ? active : null,
   );
-  let seenDay = $state(readSeenDay());
-  $effect(() => {
-    const t = $sync.today;
-    if (today && t && todayDone(t) && seenDay !== t.day) saveSeenDay((seenDay = t.day));
-  });
   const TITLES = {
     home: 'scene.title',
     question: 'question.title',
@@ -182,7 +171,6 @@
 <div class="backdrop">
   <PoolScene
     bind:acting
-    {counts}
     me={$sync.me}
     partner={$sync.partner}
     weather={sceneWeather(live.me)}
@@ -258,7 +246,7 @@
         {/if}
         <div class="bottom">
           {#if active === 'home' && $sync.partner}
-            <TodayBar app={$sync} {seenDay} onOpen={(what) => (active = what)} />
+            <TodayBar app={$sync} onOpen={() => (active = 'today')} />
           {/if}
           <IconNav
             action={$sync.partner
