@@ -266,3 +266,9 @@ Format: context → decision → consequences. Newest last.
 - **Context:** every new Windows version meant downloading and running an installer (ADR-044).
 - **Decision:** `tauri-plugin-updater` checks `latest.json` on the newest published release at launch and every six hours. An update is only installed when you press Restart to update. The Release workflow signs the installer with the owner's key (GitHub Actions secrets) and `scripts/update-manifest.mjs` refuses a signature that doesn't match the app's public key.
 - **Consequences:** 0.1.2 and older need one last manual install. Losing the signing key means one manual reinstall for everyone. Someone with both the key and release access could ship a fake update, so the key stays in the owner's password manager.
+
+## ADR-049: Three sections and one list
+
+- **Context:** plans, the bucket list, the scrapbook, snapshots and past answers each had their own page, and several overlapped.
+- **Decision:** three sections: Beach (today), Us (everything shared, in one timeline) and Next (one list). Plans moved into `bucket_items` as items with a date, and list categories are no longer shown. Old plans moved over with their dates, and the `events` table stays, empty and read-only.
+- **Consequences:** the database change has to go out before the apps that use it. Until it updates, an older app shows no plans or countdown and can't save new plans; everything else in it works.

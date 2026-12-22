@@ -1,5 +1,5 @@
 import type { SyncState } from '@tidepool/core';
-import { nextEvent } from '@tidepool/core/countdown';
+import { nextPlan } from '@tidepool/core/countdown';
 import type { CurrentWeather } from '@tidepool/core/weather';
 import { heartsToday } from '@tidepool/core/hearts';
 import { DEFAULT_NOTIFY, isPaused } from '@tidepool/core/prefs';
@@ -31,7 +31,7 @@ export function popupViewModel(s: SyncState, extras: PopupExtras = NO_EXTRAS): P
           ? 'unpaired'
           : 'ready';
   const ready = status === 'ready' && s.session && s.me;
-  const next = ready ? nextEvent(s.events, extras.now) : null;
+  const next = ready ? nextPlan(s.bucket, extras.now) : null;
   return {
     status,
     offline: s.offline || s.status === 'unavailable',
@@ -41,7 +41,7 @@ export function popupViewModel(s: SyncState, extras: PopupExtras = NO_EXTRAS): P
       ready && s.session && s.me
         ? heartsToday(s.pings, s.session.userId, extras.now, s.me.timezone)
         : { mine: 0, theirs: 0 },
-    next: next ? { title: next.title, startsAt: next.startsAt } : null,
+    next,
     weather: ready ? extras.weather : { me: null, partner: null },
     question: ready ? questionView(s.today, s.pendingAnswer) : null,
     snap:
@@ -60,6 +60,6 @@ export function popupViewModel(s: SyncState, extras: PopupExtras = NO_EXTRAS): P
 }
 
 function ideaOf(s: SyncState, id: string | null): PopupViewModel['idea'] {
-  const item = s.bucket.find((b) => b.id === id && !b.done);
+  const item = s.bucket.find((b) => b.id === id && !b.done && !b.dueAt);
   return item ? { title: item.title } : null;
 }

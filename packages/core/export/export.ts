@@ -23,7 +23,7 @@ const SIGN_BATCH = 50;
 const README = `Tidepool data export
 
 data.json   everything you can see in Tidepool: both profiles, your space, the daily
-            questions and answers, snapshots, scrapbook memories, the bucket list and plans.
+            questions and answers, snapshots, scrapbook memories, your ideas and plans.
 photos/     the original photos. Each photo in data.json has a "file" field naming its file.
 
 Hearts aren't included: they only last a day. Times are UTC (ISO 8601).
@@ -57,14 +57,13 @@ export async function buildExport(
 ): Promise<Result<{ name: string; blob: Blob }>> {
   const fetchFn = opts.fetchFn ?? fetch;
   const now = opts.now ?? new Date();
-  const [profiles, space, history, snapshots, scrapbook, bucket, events] = await Promise.all([
+  const [profiles, space, history, snapshots, scrapbook, bucket] = await Promise.all([
     ds.listProfiles(),
     ds.getSpace(),
     ds.listHistory(),
     ds.listSnapshots(),
     ds.listScrapbook(),
     ds.listBucket(),
-    ds.listEvents(),
   ]);
   if (!profiles.ok) return profiles;
   if (!space.ok) return space;
@@ -72,7 +71,6 @@ export async function buildExport(
   if (!snapshots.ok) return snapshots;
   if (!scrapbook.ok) return scrapbook;
   if (!bucket.ok) return bucket;
-  if (!events.ok) return events;
 
   const who = (id: string) =>
     id === userId
@@ -103,8 +101,8 @@ export async function buildExport(
     questions: history.value,
     snapshots: snaps,
     scrapbook: entries,
+    // Ideas and plans together: a plan is an item with a date (dueAt).
     bucketList: bucket.value,
-    plans: events.value,
   };
 
   const enc = new TextEncoder();

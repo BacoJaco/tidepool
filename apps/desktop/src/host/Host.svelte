@@ -1,12 +1,12 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
-  import { heartsToday, nextEvent, t } from '@tidepool/core';
-  import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
+  import { heartsToday, nextPlan, t } from '@tidepool/core';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
-  import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
-  import SwapsPage from '@tidepool/ui/components/SwapsPage.svelte';
-  import ScrapbookPage from '@tidepool/ui/components/ScrapbookPage.svelte';
-  import BucketPage from '@tidepool/ui/components/BucketPage.svelte';
+  import NextPage from '@tidepool/ui/components/NextPage.svelte';
+  import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
+  import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
+  import UsPage from '@tidepool/ui/components/UsPage.svelte';
+  import { readSeenDay, saveSeenDay, todayDone } from '@tidepool/ui/data/today.ts';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -16,6 +16,7 @@
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
+  import CornerButton from '@tidepool/ui/components/CornerButton.svelte';
   import IconNav from '@tidepool/ui/components/IconNav.svelte';
   import Look from '@tidepool/ui/components/Look.svelte';
   import Strip from '@tidepool/ui/components/Strip.svelte';
@@ -103,23 +104,31 @@
     };
   });
 
-  const page = $derived(
-    route === '/settings'
-      ? 'settings'
-      : route === '/events'
-        ? 'events'
-        : route === '/question'
-          ? 'question'
-          : route === '/swaps'
-            ? 'swaps'
-            : route === '/scrapbook' || route.startsWith('/scrapbook/')
-              ? 'scrapbook'
-              : route === '/bucket'
-                ? 'bucket'
-                : 'home',
-  );
+  type Page = 'home' | 'question' | 'snap' | 'today' | 'us' | 'next' | 'settings';
+  const PAGES: readonly string[] = ['question', 'snap', 'today', 'us', 'next', 'settings'];
+  /** Routes are #/<page>, and #/us/<memory> inside Us. */
+  const page = $derived.by((): Page => {
+    const first = route.split('/')[1] ?? '';
+    return PAGES.includes(first) ? (first as Page) : 'home';
+  });
+  const TITLES = {
+    home: 'scene.title',
+    question: 'question.title',
+    snap: 'snap.title',
+    today: 'today.title',
+    us: 'nav.us',
+    next: 'nav.next',
+    settings: 'nav.settings',
+  } as const;
+  /** Today's question and snapshots open over the beach. */
+  const today = $derived(page === 'question' || page === 'snap' || page === 'today' ? page : null);
+  let seenDay = $state(readSeenDay());
+  $effect(() => {
+    const t = $sync.today;
+    if (today && t && todayDone(t) && seenDay !== t.day) saveSeenDay((seenDay = t.day));
+  });
   const home = $derived(page === 'home');
-  const next = $derived(nextEvent($sync.events, now));
+  const next = $derived(nextPlan($sync.bucket, now));
   const tally = $derived(
     $sync.session && $sync.me
       ? heartsToday($sync.pings, $sync.session.userId, now, $sync.me.timezone)
@@ -161,21 +170,7 @@
     {#if !tourDone}
       <TrayTour onDone={finishTour} />
     {:else}
-      <h1 class="sr-only">
-        {home
-          ? t('scene.title')
-          : page === 'events'
-            ? t('events.title')
-            : page === 'question'
-              ? t('question.title')
-              : page === 'swaps'
-                ? t('swaps.title')
-                : page === 'scrapbook'
-                  ? t('book.title')
-                  : page === 'bucket'
-                    ? t('bucket.title')
-                    : t('nav.settings')}
-      </h1>
+      <h1 class="sr-only">{t(TITLES[page])}</h1>
       <div class="top">
         <Strip
           me={$sync.me}
@@ -183,7 +178,13 @@
           weather={{ me: live.me, partner: live.partner }}
           {next}
           note={$sync.partner ? t('scene.hint') : t('home.comingSoon')}
-          onNext={() => go('/events')}
+          onNext={() => go('/next')}
+        />
+        <CornerButton
+          icon="settings"
+          label={t('nav.settings')}
+          current={page === 'settings'}
+          onclick={() => go(page === 'settings' ? '/home' : '/settings')}
         />
       </div>
       {#if page === 'settings'}
@@ -198,52 +199,41 @@
             saveFile={isTauri() ? tauriSave : undefined}
           />
         </div>
-      {:else if page === 'scrapbook'}
+      {:else if page === 'us'}
         <div class="sheet scroll">
-          <ScrapbookPage
+          <UsPage
             {sync}
             app={$sync}
-            path={route.slice('/scrapbook'.length + 1)}
-            go={(p) => go(p ? `/scrapbook/${p}` : '/scrapbook')}
+            path={route.slice('/us/'.length)}
+            go={(p) => go(p ? `/us/${p}` : '/us')}
           />
         </div>
-      {:else if page === 'bucket'}
+      {:else if page === 'next'}
         <div class="sheet scroll">
-          <BucketPage
+          <NextPage
             {sync}
             app={$sync}
-            onMemory={(id) => go(`/scrapbook/new/bucket/${id}`)}
-            onOpenMemory={(id) => go(`/scrapbook/${id}`)}
+            onMemory={(id) => go(`/us/new/bucket/${id}`)}
+            onOpenMemory={(id) => go(`/us/${id}`)}
           />
         </div>
-      {:else if page === 'swaps'}
+      {:else if today}
         <div class="sheet scroll">
-          <SwapsPage {sync} app={$sync} />
-        </div>
-      {:else if page === 'question'}
-        <div class="sheet scroll">
-          <QuestionPage {sync} app={$sync} />
-        </div>
-      {:else if page === 'events'}
-        <div class="sheet scroll">
-          <EventsPage {sync} app={$sync} />
+          <TodayPanel {sync} app={$sync} show={today} onClose={() => go('/home')} />
         </div>
       {/if}
       <div class="bottom">
         {#if home && $sync.partner}
           <HeartButton onSend={sendHeart} {tally} partnerName={$sync.partner.displayName} />
+          <TodayBar app={$sync} {seenDay} onOpen={(what) => go(`/${what}`)} />
         {/if}
         <IconNav
           label={t('nav.label')}
-          current={'/' + page}
+          current={today ? '/home' : `/${page}`}
           items={[
-            { key: '/home', icon: 'home', label: t('nav.home') },
-            { key: '/question', icon: 'question', label: t('nav.question') },
-            { key: '/swaps', icon: 'snap', label: t('nav.swaps') },
-            { key: '/scrapbook', icon: 'book', label: t('nav.scrapbook') },
-            { key: '/bucket', icon: 'pail', label: t('nav.bucket') },
-            { key: '/events', icon: 'calendar', label: t('nav.plans') },
-            { key: '/settings', icon: 'settings', label: t('nav.settings') },
+            { key: '/home', icon: 'beach', label: t('nav.home') },
+            { key: '/us', icon: 'book', label: t('nav.us') },
+            { key: '/next', icon: 'calendar', label: t('nav.next') },
           ]}
           onPick={(k) => go(k === '/' + page && !home ? '/home' : k)}
         />
@@ -272,6 +262,7 @@
     top: 0;
     left: 0;
     right: 0;
+    display: flex;
   }
   .sheet {
     position: fixed;

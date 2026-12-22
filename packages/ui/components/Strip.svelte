@@ -1,7 +1,7 @@
 <script lang="ts">
   // The dashboard along the top of the beach: both local times, both weathers, whether your
   // partner is asleep (from their own sleep window only) and the countdown to your next plan.
-  import type { Profile, SpaceEvent } from '@tidepool/core';
+  import type { NextPlan, Profile } from '@tidepool/core';
   import { countdown } from '@tidepool/core/countdown';
   import { t, type MessageKey } from '@tidepool/core/i18n';
   import { formatTemp, WEATHER_ATTRIBUTION, type CurrentWeather } from '@tidepool/core/weather';
@@ -20,9 +20,9 @@
     me: Profile | null;
     partner: Profile | null;
     weather?: { me: CurrentWeather | null; partner: CurrentWeather | null };
-    next?: Pick<SpaceEvent, 'title' | 'startsAt'> | null;
+    next?: NextPlan | null;
     note?: string;
-    /** Clicking the countdown (e.g. to open Plans). */
+    /** Clicking the countdown (e.g. to open Next). */
     onNext?: () => void;
   } = $props();
 
@@ -103,6 +103,8 @@
 <style>
   .strip {
     display: flex;
+    flex: 1;
+    min-width: 0;
     align-items: center;
     gap: calc(12 * var(--P));
     white-space: nowrap;

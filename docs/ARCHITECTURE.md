@@ -43,11 +43,21 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 - `PoolScene.svelte` turns `me`/`partner` profiles into scene actors, picks a whole-number pixel scale, overlays name tags as HTML, and handles clicks (yourself: send a heart; partner: a gentle poke). A hidden text description covers screen readers.
 - The fish's water ball (`theme.fishBall`) follows the turtle a short gap behind it, within a lane on the sand.
 
+## Sections
+
+Both apps have three sections, plus Settings behind the gear in the top corner:
+
+- **Beach**: the scene, the heart button and a slim bar for today's question and snapshots. The bar opens each one in a panel, and shrinks to a check mark once you've both done both and looked.
+- **Us**: everything you've shared, newest first (`packages/ui/data/timeline.ts`). Memories are cards; each day's answers and snapshots share one row that opens. Search and tags sit behind the search button.
+- **Next**: one list of things to do together. Items with a date count down; the rest wait under Someday.
+
+The phone menu also has a camera button for today's snapshot (`apps/phone/src/tabs.ts`).
+
 ## Clocks, weather and plans
 
-- The status strip shows both local times (ticking on the minute), each person's current weather, an "asleep" mark from the partner's self-set sleep window only, and a countdown to the soonest upcoming plan ("Next visit · 12d 4h"); clicking it opens Plans.
+- The status strip shows both local times (ticking on the minute), each person's current weather, an "asleep" mark from the partner's self-set sleep window only, and a countdown to the soonest upcoming plan ("Next visit · 12d 4h"); clicking it opens Next.
 - Weather comes from Open-Meteo (`WeatherService`), using the rounded coordinates in each profile. It's cached for 30 minutes per place in memory and in the Dexie `kv` table, and the last value is kept when offline. `LiveWeather` (`packages/ui/data`) keeps both people's weather fresh in the host or phone app; the popup gets it through the bus. Your own weather also sets the beach scene's weather.
-- Plans (`events`) can be added, edited and deleted by either person. Past ones move to a collapsed archive.
+- A plan is a `bucket_items` row with `due_at` set. The old `events` table is empty and read-only; it stays so older app versions keep loading.
 
 ## Daily question
 
@@ -55,38 +65,37 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 - `SyncService` holds today's question and the history (newest first), refreshes just after the rollover, and reports your partner's answer once per day through `onPartnerAnswered` (a watermark in the cache stops repeats after a restart).
 - Answering offline puts the answer in the outbox ("Will send when online"); its outbox id is the row's `client_id`, so a retry lands once. Answering twice counts as success and keeps the first answer.
 - Drafts are saved per day in the cache every 2 s and when the box loses focus or the window hides. The popup saves through the bus, so closing it never loses text.
-- The Question page (desktop menu, phone tab) shows today's card, then past days with both answers side by side and a search over the cached questions and answers.
+- Today's card opens from the Beach bar. Past days, with both answers side by side, are in Us, where search covers the cached questions and answers.
 - Desktop: the tray shows the unread dot while your partner has answered and you haven't, and a notification says so (switchable; silent during quiet hours). It never includes the answer.
 - Either person can move the shared day's timezone in Settings → Account. Today's question stays; the next arrives at midnight in the new timezone.
 
 ## Daily snapshot
 
-- Phone Snap tab: shutter (camera file input) → preview → Send, one photo per person per day. `packages/core/images/photo.ts` decodes with the camera's rotation, resizes to 2048 px (long edge) plus a 480 px thumbnail and re-encodes to JPEG, which drops all EXIF/GPS. HEIC works where the browser can read it (iPhones and Macs), through an `<img>` when `createImageBitmap` refuses. Safari writes its own EXIF block into every JPEG it makes, so `stripMetadata` removes it and `hasExif` checks both files before upload. Files over 25 MB or that can't be decoded (e.g. HEIC on Windows) get a friendly error.
+- Phone camera button: shutter (camera file input) → preview → Send, one photo per person per day. `packages/core/images/photo.ts` decodes with the camera's rotation, resizes to 2048 px (long edge) plus a 480 px thumbnail and re-encodes to JPEG, which drops all EXIF/GPS. HEIC works where the browser can read it (iPhones and Macs), through an `<img>` when `createImageBitmap` refuses. Safari writes its own EXIF block into every JPEG it makes, so `stripMetadata` removes it and `hasExif` checks both files before upload. Files over 25 MB or that can't be decoded (e.g. HEIC on Windows) get a friendly error.
 - Files go to `snapshots/{space}/{day}/{user}.jpg` and `_thumb.jpg`, then the row is inserted. Storage and row rules hide your partner's photo, even its signed link, until you've sent yours. Clients read through 1-hour signed links, reused for 50 minutes (`SyncService.photoUrls`).
 - Snapshots aren't queued offline: a photo is large and belongs to the moment, so the Send button shows the error and can be tried again.
-- Desktop Swaps page: one row per day (you | your partner), newest first, lazy-loaded thumbnails, and a full-size viewer with ←/→/Esc and Save to PC (a normal download).
-- Desktop popup: who has sent today's snapshot, with thumbnails once revealed; clicking opens Swaps. The tray shows the unread dot while your partner has sent one and you haven't, and a notification says so (switchable, silent in quiet hours, never showing the photo).
+- Past days are in Us, with lazy-loaded thumbnails and a full-size viewer with ←/→/Esc and Save to PC (a normal download).
+- Desktop popup: who has sent today's snapshot, with thumbnails once revealed; clicking opens today's snapshots. The tray shows the unread dot while your partner has sent one and you haven't, and a notification says so (switchable, silent in quiet hours, never showing the photo).
 
 ## Scrapbook
 
 - A memory is a row in `scrapbook_entries` (date, title, note, up to 8 tags) plus up to 20 rows in `scrapbook_photos`. Photos go through the same resize/EXIF-strip as snapshots and are stored at `scrapbook/{space}/{entry}/{photo}.jpg` and `_thumb.jpg`. Either member can edit or delete any memory.
 - Saving a memory writes the row first, then uploads photos one at a time in the background. `SyncState.uploads` shows each photo as waiting, resizing, uploading or failed, with Retry and Skip. Uploads aren't queued across restarts: a failed photo stays in the form to try again.
 - Deleting a photo or memory removes the rows, then the client deletes the files. A trigger also queues the paths for the server cleanup job, so files the client couldn't remove are still deleted.
-- Desktop `/scrapbook`: memories grouped by month in a masonry grid, search over title/note/tags, tag filter chips, and dropping photos anywhere starts a new memory. `/scrapbook/{id}` shows the photos (full size only for the one on screen, ←/→/Esc), note, tags and who added it, with Edit and Delete.
-- Phone: Add tab switches between Memory and Plan; the Glance tab shows the six newest scrapbook photos.
+- Desktop `/us`: the timeline grouped by month, search over titles, notes, tags and answers, tag filter chips, and dropping photos anywhere starts a new memory. `/us/{id}` shows the photos (full size only for the one on screen, ←/→/Esc), note, tags and who added it, with Edit and Delete.
+- Phone: the same timeline, with + to add a memory.
 
-## Bucket list
+## Next (the shared list)
 
-- `bucket_items` rows in four lists (Video dates, Next visit, Minecraft, Someday). Either of you can add, edit, reorder, check off or delete. The server stamps `done_at`/`done_by` when an item is checked off and refuses a link to a memory from another space.
-- Order is a fractional `sort` per list (`packages/core/bucket/bucket.ts`): a move writes only the moved row, with a value halfway between its new neighbours. When two neighbours get too close (after ~30 moves into the same gap), that list is renumbered first.
+- `bucket_items` rows, each with an optional date (`due_at`). Adding a date turns an idea into a plan; clearing it turns it back. The old `category` is still stored but not shown. Either of you can add, edit, reorder, check off or delete. The server stamps `done_at`/`done_by` when an item is checked off and refuses a link to a memory from another space.
+- Undated items have a fractional `sort` (`packages/core/bucket/bucket.ts`): a move writes only the moved row, with a value halfway between its new neighbours. When two neighbours get too close (after ~30 moves into the same gap), the list is renumbered first.
 - Changes show at once and go back if the server refuses. Adding an idea offline queues it in the outbox (kind `bucket`) and shows it as "Will add when online"; the client id makes the retry land once.
-- Desktop `/bucket`: lists in a 2×2 grid, drag to reorder or move between lists (or Alt+arrow keys), a pixel burst on check-off, then "Add a scrapbook memory?", which opens a new memory prefilled with the title and a tag for that list, and links it when saved. Done items fold under "Done (n)" with who and when.
-- Popup: "Idea for tonight" shows a random open item, kept until it's checked off or Shuffle asks the host for another. Only the title is sent to the popup.
-- Phone: Add tab → Idea.
+- `/next`: Coming up (by date), Someday (drag to reorder, or Alt+arrow keys), then "Done and past", folded. Checking something off offers to add a memory, prefilled with the title and linked when saved.
+- Popup: "Idea for tonight" shows a random undated item, kept until it's checked off or Shuffle asks the host for another. Only the title is sent to the popup.
 
 ## Photo cache
 
-- `packages/core/images/cache.ts` keeps downloaded photos in Cache Storage, keyed by bucket and path (never the signed URL, which changes). Photos never change once uploaded, so a cached copy is always right. Opening the scrapbook again shows photos with no network.
+- `packages/core/images/cache.ts` keeps downloaded photos in Cache Storage, keyed by bucket and path (never the signed URL, which changes). Photos never change once uploaded, so a cached copy is always right. Opening Us again shows photos with no network.
 - The cache is cleared on sign-out and when a different account signs in. Where Cache Storage isn't available, the signed URL is used directly.
 
 ## Notifications

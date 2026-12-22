@@ -250,7 +250,7 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
   it('shares the bucket list, stamps who checked an item off and links a memory', async () => {
     const { fish, turtle, spaceId } = await pair();
     const clientId = crypto.randomUUID();
-    const idea = { title: 'Ice skating', note: '', category: 'next-visit' as const, sort: 0 };
+    const idea = { title: 'Ice skating', note: 'Bring gloves', dueAt: null, sort: 0 };
     const added = await fish.ds.addBucketItem(spaceId, idea, clientId);
     if (!added.ok) throw new Error(`addBucketItem failed: ${added.error.code}`);
     // A retry with the same client id lands once.
@@ -258,10 +258,12 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(again.ok && again.value.id).toBe(added.value.id);
 
     const moved = await turtle.ds.updateBucketItem(added.value.id, {
-      category: 'someday',
+      dueAt: '2027-01-05T19:00:00.000Z',
       sort: -0.5,
     });
-    expect(moved.ok && [moved.value.category, moved.value.sort]).toEqual(['someday', -0.5]);
+    if (!moved.ok) throw new Error(`updateBucketItem failed: ${moved.error.code}`);
+    expect(Date.parse(moved.value.dueAt ?? '')).toBe(Date.parse('2027-01-05T19:00:00Z'));
+    expect([moved.value.note, moved.value.sort]).toEqual(['Bring gloves', -0.5]);
     const done = await turtle.ds.updateBucketItem(added.value.id, { done: true });
     expect(done.ok && done.value.doneBy).toBe(turtle.id);
     expect(done.ok && done.value.doneAt).toBeTruthy();
@@ -336,7 +338,7 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(res.status).toBe(403);
   });
 
-  it('sends hearts, shares events and keeps notification choices', async () => {
+  it('sends hearts and keeps notification choices', async () => {
     const { fish, turtle, spaceId } = await pair();
     const since = new Date(Date.now() - 60_000).toISOString();
 
@@ -349,21 +351,6 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     expect(retried.ok && retried.value.id).toBe(sent.value.id);
     const seen = await turtle.ds.listPings(since);
     expect(seen.ok && seen.value.map((p) => p.id)).toEqual([sent.value.id]);
-
-    const startsAt = new Date(Date.now() + 3 * 86_400_000).toISOString();
-    const ev = await turtle.ds.saveEvent(spaceId, { title: 'Visit', startsAt, kind: 'visit' });
-    if (!ev.ok) throw new Error(`saveEvent failed: ${ev.error.code}`);
-    const edited = await fish.ds.saveEvent(
-      spaceId,
-      { title: 'Big visit', startsAt, kind: 'visit' },
-      ev.value.id,
-    );
-    expect(edited.ok && edited.value.title).toBe('Big visit');
-    const listed = await turtle.ds.listEvents();
-    expect(listed.ok && listed.value.map((e) => e.title)).toEqual(['Big visit']);
-    expect((await fish.ds.deleteEvent(ev.value.id)).ok).toBe(true);
-    const after = await turtle.ds.listEvents();
-    expect(after.ok && after.value.length).toBe(0);
 
     const saved = await fish.ds.saveProfile({
       ...PROFILE,

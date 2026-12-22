@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { SpaceEvent } from '../datasource/types.ts';
-import { countdown, nextEvent, pastEvents, upcomingEvents } from './countdown.ts';
+import type { BucketItem } from '../datasource/types.ts';
+import { countdown, nextPlan } from './countdown.ts';
 
 const now = new Date('2026-12-10T12:00:00Z');
-const ev = (id: string, startsAt: string): SpaceEvent => ({
-  id,
-  createdBy: 'u',
-  title: id,
-  startsAt,
-  kind: 'visit',
-});
+const plan = (title: string, dueAt: string | null) =>
+  ({ id: title, title, dueAt, done: false }) as BucketItem;
 
 describe('countdown', () => {
   it('shows the two biggest units', () => {
@@ -21,15 +16,14 @@ describe('countdown', () => {
     expect(countdown('2026-12-10T12:00:20Z', now)).toBe('<1m');
   });
 
-  it('picks the soonest future event and splits past from upcoming', () => {
-    const events = [
-      ev('past', '2026-12-01T00:00:00Z'),
-      ev('later', '2027-01-05T00:00:00Z'),
-      ev('soon', '2026-12-20T00:00:00Z'),
+  it('picks the soonest plan still to come', () => {
+    const items = [
+      plan('past', '2026-12-01T00:00:00Z'),
+      plan('later', '2027-01-05T00:00:00Z'),
+      plan('soon', '2026-12-20T00:00:00Z'),
+      plan('idea', null),
     ];
-    expect(nextEvent(events, now)?.id).toBe('soon');
-    expect(nextEvent([events[0]!], now)).toBeNull();
-    expect(upcomingEvents(events, now).map((e) => e.id)).toEqual(['soon', 'later']);
-    expect(pastEvents(events, now).map((e) => e.id)).toEqual(['past']);
+    expect(nextPlan(items, now)).toEqual({ title: 'soon', startsAt: '2026-12-20T00:00:00Z' });
+    expect(nextPlan([items[0]!, items[3]!], now)).toBeNull();
   });
 });

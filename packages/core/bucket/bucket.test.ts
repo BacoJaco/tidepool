@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { BucketItem } from '../datasource/types.ts';
-import { inCategory, memoryTags, needsRenumber, pickIdea, sortAt, sortBetween } from './bucket.ts';
+import {
+  comingUp,
+  finished,
+  ideas,
+  memoryTags,
+  needsRenumber,
+  pickIdea,
+  sortAt,
+  sortBetween,
+} from './bucket.ts';
 
 const item = (id: string, sort: number, extra: Partial<BucketItem> = {}): BucketItem => ({
   id,
@@ -12,6 +21,7 @@ const item = (id: string, sort: number, extra: Partial<BucketItem> = {}): Bucket
   doneAt: null,
   doneBy: null,
   scrapbookEntryId: null,
+  dueAt: null,
   sort,
   createdAt: '2026-01-01T00:00:00Z',
   clientId: null,
@@ -41,15 +51,25 @@ describe('bucket order', () => {
     expect(needsRenumber([0, 0.5, 1])).toBe(false);
   });
 
-  it('lists one category in order, open or done', () => {
+  it('splits the list into coming up, ideas and finished', () => {
+    const now = new Date('2026-12-10T12:00:00Z');
     const items = [
       item('b', 2),
-      item('a', 1),
-      item('x', 0, { category: 'minecraft' }),
-      item('d', 0, { done: true }),
+      item('a', 1, { category: 'minecraft' }),
+      item('later', 0, { dueAt: '2027-01-05T00:00:00Z' }),
+      item('soon', 0, { dueAt: '2026-12-20T00:00:00Z' }),
+      item('passed', 0, { dueAt: '2026-12-01T00:00:00Z' }),
+      item('did', 0, { done: true, doneAt: '2026-12-05T00:00:00Z' }),
+      item('did early', 0, {
+        done: true,
+        doneAt: '2026-12-09T00:00:00Z',
+        dueAt: '2026-12-30T00:00:00Z',
+      }),
     ];
-    expect(inCategory(items, 'someday').map((b) => b.id)).toEqual(['a', 'b']);
-    expect(inCategory(items, 'someday', true).map((b) => b.id)).toEqual(['d']);
+    const ids = (xs: readonly BucketItem[]) => xs.map((b) => b.id);
+    expect(ids(ideas(items))).toEqual(['a', 'b']);
+    expect(ids(comingUp(items, now))).toEqual(['soon', 'later']);
+    expect(ids(finished(items, now))).toEqual(['did early', 'did', 'passed']);
   });
 });
 
@@ -60,10 +80,12 @@ describe('ideas', () => {
     expect(pickIdea(items, null, () => 0.99)?.id).toBe('b');
     expect(pickIdea([item('a', 0)], 'a')?.id).toBe('a');
     expect(pickIdea([item('c', 0, { done: true })])).toBeNull();
+    expect(pickIdea([item('p', 0, { dueAt: '2027-01-05T00:00:00Z' })])).toBeNull();
   });
 
-  it('suggests memory tags per category', () => {
+  it('suggests memory tags from the old labels', () => {
     expect(memoryTags('minecraft')).toEqual(['minecraft']);
     expect(memoryTags('next-visit')).toEqual(['visit']);
+    expect(memoryTags('someday')).toEqual([]);
   });
 });

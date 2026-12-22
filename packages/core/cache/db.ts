@@ -8,7 +8,6 @@ import type {
   ScrapbookEntry,
   Snapshot,
   Space,
-  SpaceEvent,
   Today,
 } from '../datasource/types.ts';
 import type { OutboxItem, OutboxStore } from '../outbox/outbox.ts';
@@ -21,7 +20,6 @@ export interface SyncSnapshot {
   readonly lastSyncAt: string | null;
   /** Hearts from the last day (optional: caches from before hearts existed lack it). */
   readonly pings?: readonly Ping[];
-  readonly events?: readonly SpaceEvent[];
   /** Newest partner heart already announced; later ones are new. Never replays old toasts. */
   readonly heartsSeenAt?: string | null;
   readonly today?: Today | null;

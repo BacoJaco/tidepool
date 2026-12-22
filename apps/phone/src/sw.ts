@@ -57,7 +57,6 @@ interface Worker {
 
 const sw = self as unknown as Worker;
 const SHELL = `shell-${__SW_VERSION__}`;
-const TABS = ['snap', 'heart', 'question', 'add', 'glance', 'settings'];
 
 sw.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', ...__PRECACHE__])));
@@ -117,7 +116,16 @@ sw.addEventListener('push', (e) => {
   const title = typeof msg.title === 'string' ? msg.title : 'Tidepool';
   const body = typeof msg.body === 'string' ? msg.body : '';
   const tag = typeof msg.tag === 'string' ? msg.tag : 'tidepool';
-  const tab = typeof msg.tab === 'string' && TABS.includes(msg.tab) ? msg.tab : 'glance';
+  // Memories and finished plans have their own sections; the app understands every other name
+  // the server sends.
+  const tab =
+    tag === 'memory'
+      ? 'us'
+      : tag === 'bucket'
+        ? 'next'
+        : typeof msg.tab === 'string'
+          ? msg.tab
+          : 'home';
   // `renotify` is newer than the DOM types here.
   const options = {
     body,
@@ -133,7 +141,7 @@ sw.addEventListener('push', (e) => {
 sw.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const data = e.notification.data as { tab?: string } | null;
-  const tab = data?.tab && TABS.includes(data.tab) ? data.tab : 'glance';
+  const tab = data?.tab ?? 'home';
   e.waitUntil(
     (async () => {
       const open = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -142,7 +150,7 @@ sw.addEventListener('notificationclick', (e) => {
         await client.focus();
         client.postMessage({ type: 'open-tab', tab });
       } else {
-        await sw.clients.openWindow(`/?tab=${tab}`);
+        await sw.clients.openWindow(`/?tab=${encodeURIComponent(tab)}`);
       }
     })(),
   );

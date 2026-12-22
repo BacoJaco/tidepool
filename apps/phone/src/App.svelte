@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { heartsToday, nextEvent, t, type MessageKey } from '@tidepool/core';
-  import BucketIdeaForm from '@tidepool/ui/components/BucketIdeaForm.svelte';
-  import EntryForm from '@tidepool/ui/components/EntryForm.svelte';
-  import EventsPage from '@tidepool/ui/components/EventsPage.svelte';
-  import LatestMemories from '@tidepool/ui/components/LatestMemories.svelte';
+  import { heartsToday, nextPlan, t } from '@tidepool/core';
+  import CornerButton from '@tidepool/ui/components/CornerButton.svelte';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
-  import QuestionPage from '@tidepool/ui/components/QuestionPage.svelte';
-  import SnapPage from '@tidepool/ui/components/SnapPage.svelte';
+  import NextPage from '@tidepool/ui/components/NextPage.svelte';
+  import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
+  import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
+  import UsPage from '@tidepool/ui/components/UsPage.svelte';
+  import { readSeenDay, saveSeenDay, todayDone } from '@tidepool/ui/data/today.ts';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -16,16 +16,15 @@
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
-  import Icon from '@tidepool/ui/components/Icon.svelte';
   import IconNav from '@tidepool/ui/components/IconNav.svelte';
   import Look from '@tidepool/ui/components/Look.svelte';
   import Strip from '@tidepool/ui/components/Strip.svelte';
-  import type { IconName } from '@tidepool/ui/look/icons.ts';
   import { onMount } from 'svelte';
   import { backend } from './backend.ts';
   import InstallGuide from './InstallGuide.svelte';
   import NewPassword from './NewPassword.svelte';
   import { Pwa } from './pwa.svelte.ts';
+  import { tabFor, type Tab } from './tabs.ts';
 
   const { sync, fake, weather } = backend;
   const live = new LiveWeather(weather);
@@ -35,7 +34,7 @@
 
   let heartsIn = $state(0);
   let now = $state(new Date());
-  const next = $derived(nextEvent($sync.events, now));
+  const next = $derived(nextPlan($sync.bucket, now));
   const tally = $derived(
     $sync.session && $sync.me
       ? heartsToday($sync.pings, $sync.session.userId, now, $sync.me.timezone)
@@ -48,26 +47,41 @@
   }
   const INSTALL_KEY = 'tidepool.installSeen';
 
-  const tabs = ['snap', 'heart', 'question', 'add', 'glance', 'settings'] as const;
-  type Tab = (typeof tabs)[number];
-  const isTab = (x: string | null): x is Tab => tabs.includes(x as Tab);
   // A tapped notification opens the app at ?tab=… (or tells an open app which tab to show).
-  const startTab = new URLSearchParams(location.search).get('tab');
-  let active: Tab = $state(isTab(startTab) ? startTab : 'glance');
+  let active: Tab = $state(tabFor(new URLSearchParams(location.search).get('tab')));
+  /** Which memory or form Us shows; '' is the timeline. */
+  let usPath = $state('');
+  function openUs(path: string) {
+    usPath = path;
+    active = 'us';
+  }
+  /** Today's question and snapshots open over the beach. */
+  const today = $derived(
+    active === 'question' || active === 'snap' || active === 'today' ? active : null,
+  );
+  let seenDay = $state(readSeenDay());
+  $effect(() => {
+    const t = $sync.today;
+    if (today && t && todayDone(t) && seenDay !== t.day) saveSeenDay((seenDay = t.day));
+  });
+  const TITLES = {
+    home: 'scene.title',
+    question: 'question.title',
+    snap: 'snap.title',
+    today: 'today.title',
+    us: 'nav.us',
+    next: 'nav.next',
+    settings: 'nav.settings',
+  } as const;
   const pwa = new Pwa(
     () => sync,
-    (tab) => {
-      if (isTab(tab)) active = tab;
-    },
+    (tab) => (active = tabFor(tab)),
   );
   let pushError = $state('');
   async function enablePush() {
     pushError = '';
     if (!(await pwa.enable()) && pwa.push === 'off') pushError = t('notify.push.failed');
   }
-  // The Add tab holds two forms: a memory for the scrapbook, or a plan.
-  let adding: 'memory' | 'idea' | 'plan' = $state('memory');
-  let saved = $state(0);
 
   const standalone = matchMedia('(display-mode: standalone)').matches;
   const read = (k: string) => {
@@ -116,14 +130,6 @@
     };
   });
 
-  const ICON: Record<Tab, IconName> = {
-    snap: 'snap',
-    heart: 'heart',
-    question: 'question',
-    add: 'add',
-    glance: 'home',
-    settings: 'settings',
-  };
   // Paired as Onboarding decides it; before that its cards cover the beach, so no name tags.
   const paired = $derived(
     ($sync.space?.memberIds.length ?? 0) >= 2 || $sync.space?.status === 'dissolved',
@@ -168,7 +174,7 @@
     me={$sync.me}
     partner={$sync.partner}
     weather={sceneWeather(live.me)}
-    decor={!(ready && active === 'glance')}
+    decor={!(ready && active === 'home')}
     onHeart={() => void sendHeart()}
     {heartsIn}
   />
@@ -190,16 +196,20 @@
       {#if !installSeen}
         <InstallGuide onDone={finishInstall} />
       {:else}
-        <h1 class="sr-only">
-          {active === 'glance' ? t('scene.title') : t(`phone.tab.${active}` as MessageKey)}
-        </h1>
+        <h1 class="sr-only">{t(TITLES[active])}</h1>
         <div class="top">
           <Strip
             me={$sync.me}
             partner={$sync.partner}
             weather={{ me: live.me, partner: live.partner }}
             {next}
-            onNext={() => ((active = 'add'), (adding = 'plan'))}
+            onNext={() => (active = 'next')}
+          />
+          <CornerButton
+            icon="settings"
+            label={t('nav.settings')}
+            current={active === 'settings'}
+            onclick={() => (active = active === 'settings' ? 'home' : 'settings')}
           />
         </div>
         {#if active === 'settings'}
@@ -213,70 +223,43 @@
               {pushControl}
             />
           </main>
-        {:else if active === 'snap' && $sync.partner}
+        {:else if active === 'us'}
           <main class="sheet scroll">
-            <SnapPage {sync} app={$sync} />
+            <UsPage {sync} app={$sync} path={usPath} go={(p) => (usPath = p)} />
           </main>
-        {:else if active === 'question' && $sync.partner}
+        {:else if active === 'next'}
           <main class="sheet scroll">
-            <QuestionPage {sync} app={$sync} />
+            <NextPage
+              {sync}
+              app={$sync}
+              onMemory={(id) => openUs(`new/bucket/${id}`)}
+              onOpenMemory={openUs}
+            />
           </main>
-        {:else if active === 'add'}
-          <main class="sheet scroll stack">
-            <div class="glass switch" role="group" aria-label={t('phone.tab.add')}>
-              {#each ['memory', 'idea', 'plan'] as const as k (k)}
-                <button type="button" aria-pressed={adding === k} onclick={() => (adding = k)}>
-                  {t(`phone.add.${k}`)}
-                </button>
-              {/each}
-            </div>
-            {#if adding === 'plan'}
-              <EventsPage {sync} app={$sync} />
-            {:else if adding === 'idea'}
-              <div class="panel"><BucketIdeaForm {sync} /></div>
-            {:else}
-              <div class="panel">
-                {#key saved}
-                  <EntryForm
-                    {sync}
-                    app={$sync}
-                    onDone={() => (saved += 1)}
-                    onCancel={() => (saved += 1)}
-                  />
-                {/key}
-              </div>
-            {/if}
+        {:else if today && $sync.partner}
+          <main class="sheet scroll">
+            <TodayPanel {sync} app={$sync} show={today} camera onClose={() => (active = 'home')} />
           </main>
-        {:else if active === 'heart' && $sync.partner}
-          <main class="sheet">
-            <div class="panel stack center">
-              <h2>{t('phone.tab.heart')}</h2>
-              <HeartButton big onSend={sendHeart} {tally} partnerName={$sync.partner.displayName} />
-            </div>
-          </main>
-        {:else if active !== 'glance'}
-          <main class="sheet">
-            <div class="panel stack">
-              <h2 class="row">
-                <Icon name={ICON[active]} />{t(`phone.tab.${active}` as MessageKey)}
-              </h2>
-              <p class="muted small">{t('home.comingSoon')}</p>
-            </div>
-          </main>
-        {/if}
-        {#if active === 'glance' && ready}
-          <div class="latest"><LatestMemories {sync} app={$sync} /></div>
         {/if}
         <div class="bottom">
+          {#if active === 'home' && $sync.partner}
+            <HeartButton onSend={sendHeart} {tally} partnerName={$sync.partner.displayName} />
+            <TodayBar app={$sync} {seenDay} onOpen={(what) => (active = what)} />
+          {/if}
           <IconNav
-            label={t('phone.tabs')}
-            current={active}
-            items={tabs.map((tab) => ({
-              key: tab,
-              icon: ICON[tab],
-              label: t(`phone.tab.${tab}` as MessageKey),
-            }))}
-            onPick={(tab) => (active = tab)}
+            label={t('nav.label')}
+            current={today && today !== 'snap' ? 'home' : active}
+            items={[
+              { key: 'home', icon: 'beach', label: t('nav.home') },
+              { key: 'snap', icon: 'snap', label: t('nav.camera') },
+              { key: 'us', icon: 'book', label: t('nav.us') },
+              { key: 'next', icon: 'calendar', label: t('nav.next') },
+            ]}
+            onPick={(tab: Tab) => {
+              // Tapping Us again goes back to the timeline.
+              if (tab === 'us') usPath = '';
+              active = tab;
+            }}
           />
         </div>
       {/if}
@@ -304,6 +287,7 @@
     top: env(safe-area-inset-top);
     left: 0;
     right: 0;
+    display: flex;
   }
   .sheet {
     position: fixed;
@@ -318,20 +302,9 @@
     bottom: calc(4 * var(--P) + env(safe-area-inset-bottom));
     left: 50%;
     transform: translateX(-50%);
-  }
-  .switch {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: calc(3 * var(--P));
-  }
-  .switch [aria-pressed='false'] {
-    opacity: 0.6;
-  }
-  .latest {
-    position: fixed;
-    bottom: calc(var(--hit) + 18 * var(--P) + env(safe-area-inset-bottom));
-    left: var(--space-1);
-    right: var(--space-1);
+    justify-items: center;
+    gap: calc(4 * var(--P));
   }
   .update {
     position: fixed;
@@ -355,9 +328,5 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-  }
-  .center {
-    justify-items: center;
-    text-align: center;
   }
 </style>

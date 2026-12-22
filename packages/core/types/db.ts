@@ -39,14 +39,14 @@ export type Database = {
                   ]
                 },"bucket_items": {
                   Row: {
-                    "category": string,"client_id": string | null,"created_at": string,"created_by": string,"done": boolean,"done_at": string | null,"done_by": string | null,"id": string,"note": string | null,"scrapbook_entry_id": string | null,"sort": number,"space_id": string,"title": string,"updated_at": string
+                    "category": string,"client_id": string | null,"created_at": string,"created_by": string,"done": boolean,"done_at": string | null,"done_by": string | null,"due_at": string | null,"id": string,"note": string | null,"scrapbook_entry_id": string | null,"sort": number,"space_id": string,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "category"?: string,"client_id"?: string | null,"created_at"?: string,"created_by"?: string,"done"?: boolean,"done_at"?: string | null,"done_by"?: string | null,"id"?: string,"note"?: string | null,"scrapbook_entry_id"?: string | null,"sort"?: number,"space_id": string,"title": string,"updated_at"?: string
+                    "category"?: string,"client_id"?: string | null,"created_at"?: string,"created_by"?: string,"done"?: boolean,"done_at"?: string | null,"done_by"?: string | null,"due_at"?: string | null,"id"?: string,"note"?: string | null,"scrapbook_entry_id"?: string | null,"sort"?: number,"space_id": string,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "category"?: string,"client_id"?: string | null,"created_at"?: string,"created_by"?: string,"done"?: boolean,"done_at"?: string | null,"done_by"?: string | null,"id"?: string,"note"?: string | null,"scrapbook_entry_id"?: string | null,"sort"?: number,"space_id"?: string,"title"?: string,"updated_at"?: string
+                    "category"?: string,"client_id"?: string | null,"created_at"?: string,"created_by"?: string,"done"?: boolean,"done_at"?: string | null,"done_by"?: string | null,"due_at"?: string | null,"id"?: string,"note"?: string | null,"scrapbook_entry_id"?: string | null,"sort"?: number,"space_id"?: string,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {

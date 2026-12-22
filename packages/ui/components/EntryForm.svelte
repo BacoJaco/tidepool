@@ -11,6 +11,7 @@
     type SyncState,
   } from '@tidepool/core';
   import { PhotoLinks } from '../data/photos.svelte.ts';
+  import { localDay } from '../data/dates.ts';
   import TagInput from './TagInput.svelte';
 
   let {
@@ -28,8 +29,13 @@
     entry?: ScrapbookEntry | null;
     /** Photos dropped before the form opened. */
     initialFiles?: readonly File[];
-    /** Starting title, note and tags for a new memory (e.g. from a bucket-list item). */
-    prefill?: { title: string; note: string; tags: readonly string[] } | null;
+    /** Starting values for a new memory (e.g. from something checked off your list). */
+    prefill?: {
+      title: string;
+      note: string;
+      tags: readonly string[];
+      happenedOn?: string;
+    } | null;
     /** Called with the entry id after saving. */
     onDone: (id: string) => void;
     onCancel?: () => void;
@@ -38,15 +44,11 @@
   const links = new PhotoLinks(() => sync, 'scrapbook');
   const uid = $props.id();
 
-  const todayLocal = () => {
-    const d = new Date();
-    const p = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  };
-
   // Start from the entry being edited (later changes to it don't overwrite what you typed).
   const start = (() => entry ?? prefill)();
-  let happenedOn = $state((() => entry?.happenedOn)() ?? todayLocal());
+  let happenedOn = $state(
+    (() => entry?.happenedOn ?? prefill?.happenedOn)() ?? localDay(new Date()),
+  );
   let title = $state(start?.title ?? '');
   let note = $state(start?.note ?? '');
   let tags: string[] = $state([...(start?.tags ?? [])]);

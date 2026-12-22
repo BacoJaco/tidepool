@@ -10,7 +10,6 @@ import type {
   Avatar,
   DataSource,
   HistoryDay,
-  EventInput,
   Invite,
   Ping,
   Profile,
@@ -24,11 +23,10 @@ import type {
   Session,
   Snapshot,
   Space,
-  SpaceEvent,
   Today,
 } from './types.ts';
 import type { Prompt } from './types.ts';
-import { BUCKET_CATEGORIES, MAX_BUCKET_TITLE, MAX_ENTRY_PHOTOS, MAX_TAGS } from './types.ts';
+import { MAX_BUCKET_TITLE, MAX_ENTRY_PHOTOS, MAX_TAGS } from './types.ts';
 import type { BucketInput, BucketItem, BucketPatch, PushSubscriptionInput } from './types.ts';
 
 interface FakeUser {
@@ -56,7 +54,6 @@ export class FakeServer {
   demoHeartMs: number | null = null;
   spaces: FakeSpace[] = [];
   pings: (Ping & { spaceId: string; clientId: string | null })[] = [];
-  events: (SpaceEvent & { spaceId: string })[] = [];
   /** Demo mode: the pretend partner answers today's question this long after pairing (ms). */
   demoAnswerMs: number | null = null;
   dailyPrompts: { spaceId: string; day: string; promptId: number }[] = [];
@@ -285,22 +282,17 @@ export class FakeDataSource implements DataSource {
       });
       space.memberIds.push(partner.id);
       space.inviteCode = space.inviteExpiresAt = null;
-      this.server.events.push({
-        id: this.server.id(),
-        spaceId: space.id,
-        createdBy: partner.id,
-        title: 'Next visit',
-        startsAt: new Date(Date.now() + 12 * 86_400_000 + 4 * 3_600_000).toISOString(),
-        kind: 'visit',
-      });
-      const ideas: [string, BucketItem['category']][] = [
+      const inDays = (d: number) =>
+        new Date(Date.now() + d * 86_400_000 + 4 * 3_600_000).toISOString();
+      const ideas: [string, BucketItem['category'], string?][] = [
+        ['Next visit', 'next-visit', inDays(12)],
         ['Watch a movie in sync', 'video-date'],
         ['Cook the same recipe on call', 'video-date'],
         ['Find the best taco place', 'next-visit'],
         ['Build a lighthouse together', 'minecraft'],
         ['See the northern lights', 'someday'],
       ];
-      ideas.forEach(([title, category], i) =>
+      ideas.forEach(([title, category, dueAt], i) =>
         this.server.bucket.push({
           id: this.server.id(),
           spaceId: space.id,
@@ -312,6 +304,7 @@ export class FakeDataSource implements DataSource {
           doneAt: null,
           doneBy: null,
           scrapbookEntryId: null,
+          dueAt: dueAt ?? null,
           sort: i,
           createdAt: new Date().toISOString(),
           clientId: null,
@@ -893,53 +886,6 @@ export class FakeDataSource implements DataSource {
     return ok(ping);
   }
 
-  async listEvents(): Promise<Result<SpaceEvent[]>> {
-    if (!this.#session) return err('auth');
-    const space = this.#space();
-    if (!space) return ok([]);
-    return ok(
-      this.server.events
-        .filter((e) => e.spaceId === space.id)
-        .map(({ spaceId, ...e }) => (void spaceId, e))
-        .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
-    );
-  }
-
-  async saveEvent(spaceId: string, input: EventInput, id?: string): Promise<Result<SpaceEvent>> {
-    if (!this.#session) return err('auth');
-    const space = this.#space();
-    if (!space || space.id !== spaceId || space.status !== 'active')
-      return err('forbidden', 'no_space');
-    const title = input.title.trim();
-    if (title.length < 1 || title.length > 80) return err('validation');
-    if (Number.isNaN(Date.parse(input.startsAt))) return err('validation');
-    const existing = id
-      ? this.server.events.find((e) => e.id === id && e.spaceId === spaceId)
-      : undefined;
-    if (id && !existing) return err('forbidden');
-    const ev = {
-      id: existing?.id ?? this.server.id(),
-      spaceId,
-      createdBy: existing?.createdBy ?? this.#session.userId,
-      title,
-      startsAt: new Date(input.startsAt).toISOString(),
-      kind: input.kind,
-    };
-    this.server.events = [...this.server.events.filter((e) => e.id !== ev.id), ev];
-    this.server.changed(spaceId, 'events');
-    const { spaceId: _s, ...out } = ev;
-    void _s;
-    return ok(out);
-  }
-
-  async deleteEvent(id: string): Promise<Result<void>> {
-    const space = this.#space();
-    if (!space || space.status !== 'active') return err('forbidden', 'no_space');
-    this.server.events = this.server.events.filter((e) => !(e.id === id && e.spaceId === space.id));
-    this.server.changed(space.id, 'events');
-    return ok(undefined);
-  }
-
   async listBucket(): Promise<Result<BucketItem[]>> {
     if (!this.#session) return err('auth');
     const space = this.#space();
@@ -963,7 +909,7 @@ export class FakeDataSource implements DataSource {
       if (t.length < 1 || t.length > MAX_BUCKET_TITLE) return false;
     }
     if (p.note !== undefined && p.note.length > 2000) return false;
-    if (p.category !== undefined && !BUCKET_CATEGORIES.includes(p.category)) return false;
+    if (p.dueAt && Number.isNaN(Date.parse(p.dueAt))) return false;
     if (p.sort !== undefined && !Number.isFinite(p.sort)) return false;
     return true;
   }
@@ -986,11 +932,12 @@ export class FakeDataSource implements DataSource {
       createdBy: this.#session.userId,
       title: input.title.trim(),
       note: input.note.trim(),
-      category: input.category,
+      category: 'someday' as const,
       done: false,
       doneAt: null,
       doneBy: null,
       scrapbookEntryId: null,
+      dueAt: input.dueAt ? new Date(input.dueAt).toISOString() : null,
       sort: input.sort,
       createdAt: new Date().toISOString(),
       clientId,
@@ -1017,7 +964,9 @@ export class FakeDataSource implements DataSource {
       ...old,
       ...(patch.title !== undefined && { title: patch.title.trim() }),
       ...(patch.note !== undefined && { note: patch.note.trim() }),
-      ...(patch.category !== undefined && { category: patch.category }),
+      ...(patch.dueAt !== undefined && {
+        dueAt: patch.dueAt ? new Date(patch.dueAt).toISOString() : null,
+      }),
       ...(patch.sort !== undefined && { sort: patch.sort }),
       ...(patch.scrapbookEntryId !== undefined && { scrapbookEntryId: patch.scrapbookEntryId }),
     };

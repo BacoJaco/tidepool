@@ -18,9 +18,8 @@ No analytics, tracking, ads or third-party SDKs. All tables live in one Supabase
 | Answers                                         | Daily question      | `prompt_answers`                                            | You; partner only after answering | Leaving (unless kept), account deletion      |
 | Snapshots (row + JPEG, EXIF stripped)           | Daily photo swap    | `snapshots`, bucket `snapshots`                             | You; partner only after snapping  | Leaving (unless kept), account deletion      |
 | Hearts                                          | "Thinking of you"   | `pings`                                                     | Members                           | Leaving (unless kept), account deletion      |
-| Events                                          | Countdown           | `events`                                                    | Members                           | Edit/delete, leaving (unless kept)           |
 | Scrapbook entries + photos                      | Memories            | `scrapbook_entries`, `scrapbook_photos`, bucket `scrapbook` | Members                           | Edit/delete, leaving (unless kept)           |
-| Bucket-list items                               | Planning            | `bucket_items`                                              | Members                           | Edit/delete, leaving (unless kept)           |
+| Plans and ideas, with optional dates            | Planning, countdown | `bucket_items`                                              | Members                           | Edit/delete, leaving (unless kept)           |
 | Push subscription (endpoint + keys, user agent) | Phone notifications | `push_subscriptions`                                        | You only                          | Unsubscribe, dead endpoint, account deletion |
 | Rate-limit counters                             | Abuse prevention    | `private.rate_limits`                                       | Server only                       | Old windows pruned on use; account deletion  |
 | Pending file deletions (paths only)             | Storage cleanup     | `private.storage_deletions`                                 | Server only                       | When the cleanup job runs                    |
@@ -40,4 +39,4 @@ Once a week a GitHub Actions job copies the whole database and every photo, encr
 
 ## Your copy
 
-Settings → Account → **Download my data** saves a ZIP with everything you can see: both profiles, the space, daily questions and answers (up to two years), snapshots, scrapbook memories, the bucket list and plans as `data.json`, plus the original photos. It's built on your device from what the server already lets you read, so it never contains more than the app shows you, and it isn't uploaded anywhere. Hearts aren't included (they only last a day).
+Settings → Account → **Download my data** saves a ZIP with everything you can see: both profiles, the space, daily questions and answers (up to two years), snapshots, scrapbook memories, the list of plans and ideas as `data.json`, plus the original photos. It's built on your device from what the server already lets you read, so it never contains more than the app shows you, and it isn't uploaded anywhere. Hearts aren't included (they only last a day).

@@ -35,7 +35,6 @@ function stub(over: Partial<DataSource> = {}): DataSource {
         },
       ]),
     listBucket: async () => ok([]),
-    listEvents: async () => ok([]),
     signPhotoUrls: async (_b: string, paths: readonly string[]) =>
       ok(Object.fromEntries(paths.map((p) => [p, `https://files/${p}`]))),
     ...over,
