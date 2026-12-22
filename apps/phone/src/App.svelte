@@ -32,6 +32,8 @@
   const partnerAt = $derived(placeKey($sync.partner));
   $effect(() => live.track(fromPlaceKey(meAt), fromPlaceKey(partnerAt)));
 
+  /** The top bar takes two lines when the countdown doesn't fit beside both people. */
+  let topHeight = $state(0);
   let heartsIn = $state(0);
   let now = $state(new Date());
   const next = $derived(nextPlan($sync.bucket, now));
@@ -180,7 +182,7 @@
   />
 </div>
 
-<div class="layer">
+<div class="layer" style:--top-h={`${topHeight}px`}>
   {#if pwa.updateReady}
     <div class="glass update" role="status">
       <p class="small">{t('app.update')}</p>
@@ -197,7 +199,7 @@
         <InstallGuide onDone={finishInstall} />
       {:else}
         <h1 class="sr-only">{t(TITLES[active])}</h1>
-        <div class="top">
+        <div class="top" bind:offsetHeight={topHeight}>
           <Strip
             me={$sync.me}
             partner={$sync.partner}
@@ -250,9 +252,9 @@
             label={t('nav.label')}
             current={today && today !== 'snap' ? 'home' : active}
             items={[
-              { key: 'home', icon: 'beach', label: t('nav.home') },
+              { key: 'home', icon: 'home', label: t('nav.home') },
               { key: 'snap', icon: 'snap', label: t('nav.camera') },
-              { key: 'us', icon: 'book', label: t('nav.us') },
+              { key: 'us', icon: 'hearts', label: t('nav.us') },
               { key: 'next', icon: 'calendar', label: t('nav.next') },
             ]}
             onPick={(tab: Tab) => {
@@ -291,7 +293,7 @@
   }
   .sheet {
     position: fixed;
-    top: calc(36 * var(--P) + var(--demo-h, 0px) + env(safe-area-inset-top));
+    top: calc(var(--top-h) + 6 * var(--P) + var(--demo-h, 0px) + env(safe-area-inset-top));
     bottom: calc(var(--hit) + 14 * var(--P) + env(safe-area-inset-bottom));
     left: var(--space-1);
     right: var(--space-1);
@@ -309,7 +311,7 @@
   .update {
     position: fixed;
     z-index: 10;
-    top: calc(40 * var(--P) + env(safe-area-inset-top));
+    top: calc(var(--top-h) + 6 * var(--P) + env(safe-area-inset-top));
     left: var(--space-1);
     right: var(--space-1);
     display: flex;

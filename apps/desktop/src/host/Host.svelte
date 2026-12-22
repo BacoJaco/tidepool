@@ -231,8 +231,8 @@
           label={t('nav.label')}
           current={today ? '/home' : `/${page}`}
           items={[
-            { key: '/home', icon: 'beach', label: t('nav.home') },
-            { key: '/us', icon: 'book', label: t('nav.us') },
+            { key: '/home', icon: 'home', label: t('nav.home') },
+            { key: '/us', icon: 'hearts', label: t('nav.us') },
             { key: '/next', icon: 'calendar', label: t('nav.next') },
           ]}
           onPick={(k) => go(k === '/' + page && !home ? '/home' : k)}

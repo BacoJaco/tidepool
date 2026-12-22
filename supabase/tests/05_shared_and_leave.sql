@@ -54,8 +54,8 @@ select tests.login('fish');
 insert into public.bucket_items (title, due_at, created_by, space_id)
 values ('Next visit', now() + interval '12 days', tests.id('turtle'), tests.id('crab'));
 select results_eq(
-  $ select created_by, space_id, due_at > now() from public.bucket_items $,
-  $ values (tests.id('fish'), tests.id('space'), true) $,
+  $$ select created_by, space_id, due_at > now() from public.bucket_items $$,
+  $$ values (tests.id('fish'), tests.id('space'), true) $$,
   'plan is stamped with caller and space'
 );
 
@@ -63,12 +63,12 @@ select tests.login('turtle');
 update public.bucket_items
 set title = 'Visit!', created_by = tests.id('turtle'), space_id = tests.id('crab');
 select results_eq(
-  $ select title, created_by, space_id from public.bucket_items $,
-  $ values ('Visit!'::text, tests.id('fish'), tests.id('space')) $,
+  $$ select title, created_by, space_id from public.bucket_items $$,
+  $$ values ('Visit!'::text, tests.id('fish'), tests.id('space')) $$,
   'partner can edit a plan but not its owner or space'
 );
 select throws_ok(
-  $ insert into public.events (title, starts_at) values ('Old app', now()) $,
+  $$ insert into public.events (title, starts_at) values ('Old app', now()) $$,
   '42501', null, 'the old plans table takes no new plans'
 );
 

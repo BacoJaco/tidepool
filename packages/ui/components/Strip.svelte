@@ -145,6 +145,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* On a phone the countdown moves to its own line when it doesn't fit beside both people. */
+  @media (max-width: 600px) {
+    .strip {
+      flex-wrap: wrap;
+      gap: calc(3 * var(--P)) calc(12 * var(--P));
+    }
+    .end {
+      flex: 0 1 auto;
+      max-width: 100%;
+      min-width: 0;
+    }
+  }
   .clip {
     overflow: hidden;
     text-overflow: ellipsis;

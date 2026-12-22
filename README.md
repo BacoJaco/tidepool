@@ -2,7 +2,7 @@
 
 **A tiny shared beach for two people who are far apart.** One of you is the turtle, one is the fish. Tidepool sits quietly in your Windows tray and on your phone, and gives you small ways to be together during the day.
 
-![The Tidepool beach on a summer afternoon: a turtle on the sand, a fish in the tide pool, and both cities' time and weather along the top](docs/screenshots/beach-day.jpg)
+![The Tidepool beach on a summer afternoon: a turtle on the sand, a fish in the tide pool, and both cities' time and weather along the top](docs/screenshots/beach-day.png)
 
 ## What you can do
 
@@ -15,17 +15,17 @@
 
 The beach follows your day. It gets dark when you do, changes with the seasons, and rains or snows when it does outside.
 
-![The same beach on a snowy winter night, with the lantern and the house windows lit](docs/screenshots/beach-night.jpg)
+![The same beach on a snowy winter night, with the lantern and the house windows lit](docs/screenshots/beach-night.png)
 
 | Us                                                                               | Next                                                                   |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| ![A day's answers and snapshots, above a sunset memory](docs/screenshots/us.jpg) | ![One list, with dated plans counting down](docs/screenshots/next.jpg) |
+| ![A day's answers and snapshots, above a sunset memory](docs/screenshots/us.png) | ![One list, with dated plans counting down](docs/screenshots/next.png) |
 
 ### On your phone
 
 | Beach                                                              | Us                                                               | Next                                                             |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
-| ![The beach at night on a phone](docs/screenshots/phone-beach.jpg) | ![The shared timeline on a phone](docs/screenshots/phone-us.jpg) | ![The list of plans on a phone](docs/screenshots/phone-next.jpg) |
+| ![The beach at night on a phone](docs/screenshots/phone-beach.png) | ![The shared timeline on a phone](docs/screenshots/phone-us.png) | ![The list of plans on a phone](docs/screenshots/phone-next.png) |
 
 <sub>Screenshots use made-up people and answers.</sub>
 

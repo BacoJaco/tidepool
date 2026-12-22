@@ -152,7 +152,7 @@
 
 <div class="stack page">
   <header class="glass head">
-    <Icon name="book" />
+    <Icon name="hearts" />
     <h2>{t('nav.us')}</h2>
     {#if mode === 'list'}
       <span class="tools">
