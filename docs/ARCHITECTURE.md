@@ -47,7 +47,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 
 Both apps have three sections, plus Settings behind the gear in the top corner:
 
-- **Beach**: the scene, the Action button and a slim bar for today's question and snapshots. The bar opens each one in a panel, and shrinks to a check mark once you've both done both and looked.
+- **Beach**: the scene and a slim bar for today's question and snapshots. The bar opens each one in a panel, and shrinks to a check mark once you've both done both and looked.
 - **Us**: everything you've shared, newest first (`packages/ui/data/timeline.ts`). Memories are cards; each day's answers and snapshots share one row that opens. Search and tags sit behind the search button.
 - **Next**: one list of things to do together. Items with a date count down; the rest wait under Someday.
 
@@ -116,7 +116,7 @@ The phone menu also has a camera button for today's snapshot (`apps/phone/src/ta
 
 ## Hits and kisses
 
-- The Action button on the beach turns into Heart, Kiss and Hit, each with today's count for both of you (`actionsToday`). Hits and kisses are rows in `pokes` (`SyncService.sendPoke`, 60 per 10 minutes), a table of its own so older versions don't count them as hearts and nothing is pushed to a phone.
+- Action, the last button in the bottom bar, folds open Heart, Kiss and Hit, each with today's count for both of you (`actionsToday`). Hits and kisses are rows in `pokes` (`SyncService.sendPoke`, 60 per 10 minutes), a table of its own so older versions don't count them as hearts and nothing is pushed to a phone.
 - A row waits with `seen_at` empty until the other person has the beach in front of them (on desktop, the window has to be showing). `PoolScene` then plays everything waiting, one animation per kind ("hit you 4 times!"), and `markPokesSeen` clears it on every device. Played rows are deleted after a day, unplayed ones after 30 days (`tidepool-poke-cleanup`).
 - `scene/antics.ts` works out where both characters are at each moment, for a swimming fish, a fish in its ball and a turtle; `PoolEngine.play` queues and draws them. The same action again starts from where the last one ended. With reduced motion nobody moves and the screen doesn't shake.
 - Five hits within a minute make a character dizzy for a minute (`scene/dizzy.ts`). Each device works this out for itself. Hitting or kissing gets you back on your feet.

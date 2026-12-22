@@ -2,7 +2,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { actionsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
-  import ActionButton from '@tidepool/ui/components/ActionButton.svelte';
+  import ActionMenu from '@tidepool/ui/components/ActionMenu.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
   import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
@@ -259,10 +259,20 @@
       {/if}
       <div class="bottom">
         {#if home && $sync.partner}
-          <ActionButton onAct={act} {counts} {dizzy} partnerName={$sync.partner.displayName} />
           <TodayBar app={$sync} {seenDay} onOpen={(what) => go(`/${what}`)} />
         {/if}
+        {#snippet actions()}
+          <ActionMenu onAct={act} {counts} {dizzy} partnerName={$sync.partner?.displayName ?? ''} />
+        {/snippet}
         <IconNav
+          drawer={$sync.partner
+            ? {
+                icon: 'action',
+                label: t('action.title'),
+                content: actions,
+                onOpen: () => go('/home'),
+              }
+            : undefined}
           label={t('nav.label')}
           current={today ? '/home' : `/${page}`}
           items={[
