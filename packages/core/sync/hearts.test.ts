@@ -121,24 +121,3 @@ describe('hearts', () => {
     expect(res.ok ? null : res.error.code).toBe('forbidden');
   });
 });
-
-describe('events', () => {
-  it('creates, edits and deletes events shared by both people', async () => {
-    const { fish, turtle } = await pair();
-    const startsAt = new Date(Date.now() + 5 * 86_400_000).toISOString();
-    const made = await fish.saveEvent({ title: '  Visit  ', startsAt, kind: 'visit' });
-    if (!made.ok) throw new Error('saveEvent failed');
-    expect(made.value.title).toBe('Visit');
-
-    const seen = await until(turtle, (s) => s.events.length === 1);
-    expect(seen.events[0]?.kind).toBe('visit');
-
-    await turtle.saveEvent({ title: 'Long visit', startsAt, kind: 'visit' }, made.value.id);
-    await until(fish, (s) => s.events[0]?.title === 'Long visit');
-
-    expect((await fish.saveEvent({ title: '', startsAt, kind: 'call' })).ok).toBe(false);
-
-    await fish.deleteEvent(made.value.id);
-    await until(turtle, (s) => s.events.length === 0);
-  });
-});

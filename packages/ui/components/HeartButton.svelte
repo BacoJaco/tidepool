@@ -20,6 +20,9 @@
     disabled?: boolean;
   } = $props();
 
+  /** Nothing to count yet: leave the line out. */
+  const counted = $derived(tally && tally.mine + tally.theirs > 0 ? tally : null);
+
   let bursts: number[] = $state([]);
   let status = $state('');
   let failed = $state(false);
@@ -55,15 +58,15 @@
   </button>
   <p
     class="small status"
-    class:glass={!big && (status || tally)}
+    class:glass={!big && (status || counted)}
     class:error={failed}
     class:muted={!failed}
     role="status"
   >
     {#if status}
       {status}
-    {:else if tally}
-      {t('hearts.tally', { mine: tally.mine, name: partnerName, theirs: tally.theirs })}
+    {:else if counted}
+      {t('hearts.tally', { mine: counted.mine, name: partnerName, theirs: counted.theirs })}
     {/if}
   </p>
 </div>

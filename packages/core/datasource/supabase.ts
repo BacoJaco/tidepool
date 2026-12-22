@@ -20,9 +20,7 @@ import type {
   Avatar,
   Answer,
   DataSource,
-  EventInput,
   HistoryDay,
-  EventKind,
   Invite,
   Ping,
   Prompt,
@@ -37,7 +35,6 @@ import type {
   Session,
   Snapshot,
   Space,
-  SpaceEvent,
   Today,
   BucketCategory,
   BucketInput,
@@ -63,9 +60,6 @@ export const AUTH_STORAGE_KEY = 'tidepool.auth';
 
 type ProfileRow = Database['public']['Tables']['profiles']['Row'];
 type PingRow = Database['public']['Tables']['pings']['Row'];
-type EventRow = Database['public']['Tables']['events']['Row'];
-
-const EVENT_KINDS: readonly EventKind[] = ['visit', 'call', 'date', 'other'];
 
 type AnswerRow = Database['public']['Tables']['prompt_answers']['Row'];
 
@@ -153,6 +147,7 @@ const toBucket = (r: BucketRow): BucketItem => ({
   doneAt: r.done_at,
   doneBy: r.done_by,
   scrapbookEntryId: r.scrapbook_entry_id,
+  dueAt: r.due_at,
   sort: r.sort,
   createdAt: r.created_at,
   clientId: r.client_id,
@@ -164,14 +159,6 @@ const toPing = (r: PingRow): Ping => ({
   createdAt: r.created_at,
 });
 
-const toEvent = (r: EventRow): SpaceEvent => ({
-  id: r.id,
-  createdBy: r.created_by,
-  title: r.title,
-  startsAt: r.starts_at,
-  kind: (EVENT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as EventKind) : 'other',
-});
-
 const REALTIME_TABLES = [
   'space_members',
   'profiles',
@@ -179,7 +166,6 @@ const REALTIME_TABLES = [
   'prompt_answers',
   'snapshots',
   'pings',
-  'events',
   'scrapbook_entries',
   'scrapbook_photos',
   'bucket_items',
@@ -763,7 +749,7 @@ export class SupabaseDataSource implements DataSource {
   }
 
   // ---------------------------------------------------------------------------
-  // Hearts and events (RLS limits both to your space; triggers stamp sender and space)
+  // Hearts (RLS limits both to your space; triggers stamp sender and space)
   // ---------------------------------------------------------------------------
 
   listPings(since: string): Promise<Result<Ping[]>> {
@@ -801,37 +787,6 @@ export class SupabaseDataSource implements DataSource {
     });
   }
 
-  listEvents(): Promise<Result<SpaceEvent[]>> {
-    return attempt(async () => {
-      const rows = unwrap(
-        await this.client.from('events').select('*').order('starts_at', { ascending: true }),
-      );
-      return rows.map(toEvent);
-    });
-  }
-
-  saveEvent(spaceId: string, input: EventInput, id?: string): Promise<Result<SpaceEvent>> {
-    const values = { title: input.title.trim(), starts_at: input.startsAt, kind: input.kind };
-    return attempt(async () => {
-      const row = unwrap(
-        id
-          ? await this.client.from('events').update(values).eq('id', id).select('*').single()
-          : await this.client
-              .from('events')
-              .insert({ ...values, space_id: spaceId })
-              .select('*')
-              .single(),
-      );
-      return toEvent(row);
-    });
-  }
-
-  deleteEvent(id: string): Promise<Result<void>> {
-    return attempt(async () => {
-      unwrapMaybe(await this.client.from('events').delete().eq('id', id));
-    });
-  }
-
   listBucket(): Promise<Result<BucketItem[]>> {
     return attempt(async () => {
       const rows = unwrap(
@@ -862,7 +817,7 @@ export class SupabaseDataSource implements DataSource {
               client_id: clientId,
               title: input.title.trim(),
               note: input.note.trim() || null,
-              category: input.category,
+              due_at: input.dueAt,
               sort: input.sort,
             })
             .select('*')
@@ -885,7 +840,7 @@ export class SupabaseDataSource implements DataSource {
     const values: Database['public']['Tables']['bucket_items']['Update'] = {};
     if (patch.title !== undefined) values.title = patch.title.trim();
     if (patch.note !== undefined) values.note = patch.note.trim() || null;
-    if (patch.category !== undefined) values.category = patch.category;
+    if (patch.dueAt !== undefined) values.due_at = patch.dueAt;
     if (patch.sort !== undefined) values.sort = patch.sort;
     if (patch.done !== undefined) values.done = patch.done;
     if (patch.scrapbookEntryId !== undefined) values.scrapbook_entry_id = patch.scrapbookEntryId;

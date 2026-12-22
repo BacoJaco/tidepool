@@ -9,24 +9,23 @@
 - **Send a heart.** One tap, and it lands on the other person's screen and phone.
 - **Answer today's question.** You both get the same one each day. Neither answer shows until you've both written yours.
 - **Swap a snapshot.** One photo each, every day, revealed once you've both sent one.
-- **Keep a scrapbook.** Photos, notes and tags from your time together.
-- **Share a bucket list.** Video dates, the next visit, games, someday. Finished ideas can become memories.
-- **Count down to the next visit.** It stays at the top of the beach, next to both of your local times and weather.
+- **Look back.** Your memories, answers and snapshots sit together in one timeline, with photos, notes and tags.
+- **Plan what's next.** One list of things to do together. Give one a date and it counts down at the top of the beach; finish one and it can become a memory.
 - **Make your character yours.** Recolour it, paint on it, dress it up, and keep up to five looks to switch between. Your partner sees it too.
 
 The beach follows your day. It gets dark when you do, changes with the seasons, and rains or snows when it does outside.
 
 ![The same beach on a snowy winter night, with the lantern and the house windows lit](docs/screenshots/beach-night.png)
 
-| Today's question                                                              | Scrapbook                                                            | Bucket list                                                    |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------- |
-| ![Today's question with both answers revealed](docs/screenshots/question.png) | ![The scrapbook with a sunset photo](docs/screenshots/scrapbook.png) | ![The bucket list in four groups](docs/screenshots/bucket.png) |
+| Us                                                                               | Next                                                                   |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| ![A day's answers and snapshots, above a sunset memory](docs/screenshots/us.png) | ![One list, with dated plans counting down](docs/screenshots/next.png) |
 
 ### On your phone
 
-| The beach                                                        | Send a heart                                                     | Today's question                                                    |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
-| ![The beach at dusk on a phone](docs/screenshots/phone-home.png) | ![The heart button on a phone](docs/screenshots/phone-heart.png) | ![Today's question on a phone](docs/screenshots/phone-question.png) |
+| Beach                                                              | Us                                                               | Next                                                             |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| ![The beach at night on a phone](docs/screenshots/phone-beach.png) | ![The shared timeline on a phone](docs/screenshots/phone-us.png) | ![The list of plans on a phone](docs/screenshots/phone-next.png) |
 
 <sub>Screenshots use made-up people and answers.</sub>
 
@@ -61,7 +60,7 @@ The first time, one of you picks **Create space** and sends the code. The other 
 ## Good to know
 
 - **Too small or too big?** On Windows, hold **Ctrl** and press **+** or **-** to resize everything. **Ctrl+0** goes back to normal.
-- **It works offline.** You can read recent things, and answers and bucket-list ideas you write are sent when you're back online.
+- **It works offline.** You can read recent things, and answers and new list ideas you write are sent when you're back online.
 - **"The server is sleeping."** Free servers pause after about a week without use. Whoever runs yours can wake it from the Supabase dashboard; what you wrote waits until then.
 - **Your data.** There are no ads, tracking or read receipts, and notifications never include what you wrote. [Everything stored, and why](docs/PRIVACY.md). Save a copy any time in **Settings → Account → Download my data**.
 

@@ -1,19 +1,25 @@
 <script lang="ts">
-  // The scrapbook: memories grouped by month in a masonry grid, with search and tag filters.
-  // `path` is the part of the route after /scrapbook: '' (timeline), 'new', '<id>' or '<id>/edit'.
-  // Dropping photos anywhere on the timeline starts a new memory with them.
+  // Us: everything that's happened, in one timeline. Memories are large cards; each day's
+  // snapshots and answers share one row. `path` is the part of the route after /us: '' (timeline),
+  // 'new', '<id>' or '<id>/edit'. Dropping photos anywhere on the timeline starts a new memory.
   import {
     memoryTags,
     t,
     type MessageKey,
     type ScrapbookEntry,
+    type Snapshot,
     type SyncService,
     type SyncState,
   } from '@tidepool/core';
+  import { tick } from 'svelte';
+  import { localDay } from '../data/dates.ts';
   import { PhotoLinks } from '../data/photos.svelte.ts';
+  import { timeline } from '../data/timeline.ts';
   import Card from './Card.svelte';
+  import DayRow from './DayRow.svelte';
   import EntryForm from './EntryForm.svelte';
   import Icon from './Icon.svelte';
+  import SnapViewer from './SnapViewer.svelte';
 
   let {
     sync,
@@ -23,6 +29,7 @@
   }: { sync: SyncService; app: SyncState; path: string; go: (path: string) => void } = $props();
 
   const links = new PhotoLinks(() => sync, 'scrapbook');
+  const snapLinks = new PhotoLinks(() => sync);
   const me = $derived(app.session?.userId ?? '');
   const partnerName = $derived(app.partner?.displayName ?? '');
   const meName = $derived(app.me?.displayName ?? '');
@@ -32,7 +39,7 @@
     parts[0] === 'new' ? 'new' : parts[0] ? (parts[1] === 'edit' ? 'edit' : 'view') : 'list',
   );
   const entry = $derived(parts[0] ? (app.scrapbook.find((e) => e.id === parts[0]) ?? null) : null);
-  // 'new/bucket/<id>': a memory for a checked-off bucket-list item, linked to it once saved.
+  // 'new/bucket/<id>': a memory for something checked off your list, linked to it once saved.
   const fromBucket = $derived(
     mode === 'new' && parts[1] === 'bucket'
       ? (app.bucket.find((b) => b.id === parts[2]) ?? null)
@@ -47,41 +54,42 @@
   let query = $state('');
   let tag: string | null = $state(null);
   const allTags = $derived([...new Set(app.scrapbook.flatMap((e) => e.tags))].sort());
-  const shown = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    return app.scrapbook.filter(
-      (e) =>
-        (!tag || e.tags.includes(tag)) &&
-        (!q ||
-          e.title.toLowerCase().includes(q) ||
-          e.note.toLowerCase().includes(q) ||
-          e.tags.some((x) => x.includes(q))),
+  let searching = $state(false);
+  let searchBox: HTMLInputElement | undefined = $state();
+  async function toggleSearch() {
+    searching = !searching;
+    query = '';
+    tag = null;
+    await tick();
+    searchBox?.focus();
+  }
+  const months = $derived(
+    timeline(
+      { me, scrapbook: app.scrapbook, snapshots: app.snapshots, history: app.history },
+      { query, tag },
+    ),
+  );
+  const empty = $derived(
+    !app.scrapbook.length && !app.snapshots.length && !app.history.some((h) => h.answers.length),
+  );
+  const monthName = (key: string) =>
+    new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+      new Date(`${key}-15T12:00:00Z`),
     );
-  });
-  const months = $derived.by(() => {
-    const groups: { key: string; label: string; entries: ScrapbookEntry[] }[] = [];
-    for (const e of shown) {
-      const key = e.happenedOn.slice(0, 7);
-      let g = groups.at(-1);
-      if (g?.key !== key) {
-        g = {
-          key,
-          label: new Intl.DateTimeFormat(undefined, {
-            month: 'long',
-            year: 'numeric',
-            timeZone: 'UTC',
-          }).format(new Date(`${key}-15T12:00:00Z`)),
-          entries: [],
-        };
-        groups.push(g);
-      }
-      g.entries.push(e);
-    }
-    return groups;
-  });
   $effect(() => {
-    if (mode === 'list') links.want(shown.map((e) => e.photos[0]?.thumbPath));
+    if (mode !== 'list') return;
+    links.want(app.scrapbook.map((e) => e.photos[0]?.thumbPath));
+    snapLinks.want(app.snapshots.map((s) => s.thumbPath));
   });
+
+  // Snapshots at full size, in the order the timeline shows them.
+  let snap: Snapshot | null = $state(null);
+  const snaps = $derived(
+    months
+      .flatMap((m) => m.blocks)
+      .flatMap((b) => (b.kind === 'day' ? [b.mine, b.theirs] : []))
+      .filter((s): s is Snapshot => s !== null),
+  );
 
   // Drop photos anywhere on the timeline → a new memory with them.
   let dropped: File[] = $state([]);
@@ -144,12 +152,32 @@
 
 <div class="stack page">
   <header class="glass head">
-    <Icon name="book" />
-    <h2>{t('book.title')}</h2>
+    <Icon name="hearts" />
+    <h2>{t('nav.us')}</h2>
     {#if mode === 'list'}
-      <button type="button" class="primary add" onclick={() => ((dropped = []), go('new'))}>
-        {t('book.add')}
-      </button>
+      <span class="tools">
+        {#if !empty}
+          <button
+            type="button"
+            class="tool"
+            title={t('us.search')}
+            aria-label={t('us.search')}
+            aria-expanded={searching}
+            onclick={toggleSearch}
+          >
+            <Icon name="search" />
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="tool primary"
+          title={t('book.add')}
+          aria-label={t('book.add')}
+          onclick={() => ((dropped = []), go('new'))}
+        >
+          <Icon name="add" />
+        </button>
+      </span>
     {:else}
       <button type="button" class="link add" onclick={() => go('')}>{t('book.back')}</button>
     {/if}
@@ -167,6 +195,9 @@
                 title: fromBucket.title,
                 note: fromBucket.note,
                 tags: memoryTags(fromBucket.category),
+                ...(fromBucket.dueAt && Date.parse(fromBucket.dueAt) < Date.now()
+                  ? { happenedOn: localDay(new Date(fromBucket.dueAt)) }
+                  : {}),
               }
             : null}
           onDone={created}
@@ -274,7 +305,7 @@
       class="stack timeline"
       class:dragging
       role="region"
-      aria-label={t('book.title')}
+      aria-label={t('nav.us')}
       ondragover={(e) => {
         if (e.dataTransfer?.types.includes('Files')) {
           e.preventDefault();
@@ -287,13 +318,14 @@
       ondrop={onDrop}
     >
       {#if dragging}<p class="dropnote glass">{t('book.dropHere')}</p>{/if}
-      {#if app.scrapbook.length}
+      {#if searching}
         <div class="panel filters">
           <input
+            bind:this={searchBox}
             type="search"
             bind:value={query}
-            placeholder={t('book.search')}
-            aria-label={t('book.search')}
+            placeholder={t('us.search')}
+            aria-label={t('us.search')}
           />
           {#if allTags.length}
             <div class="chips">
@@ -319,54 +351,54 @@
           {/if}
         </div>
       {/if}
-      {#if app.scrapbook.length === 0}
-        <Card><p class="muted small">{t('book.none')}</p></Card>
-      {:else if shown.length === 0}
-        <Card><p class="muted small">{t('book.noMatches')}</p></Card>
+      {#if empty}
+        <Card><p class="muted small">{t('us.none')}</p></Card>
+      {:else if months.length === 0}
+        <Card><p class="muted small">{t('us.noMatches')}</p></Card>
       {/if}
       {#each months as m (m.key)}
-        <section class="stack month" aria-label={m.label}>
-          <h3 class="glass mlabel small">{m.label}</h3>
-          <div class="masonry">
-            {#each m.entries as e (e.id)}
-              <button type="button" class="card" onclick={() => go(e.id)}>
-                {#if e.photos[0]}
-                  {#if links.urls[e.photos[0].thumbPath]}
-                    <img
-                      src={links.urls[e.photos[0].thumbPath]}
-                      alt=""
-                      loading="lazy"
-                      style:aspect-ratio="{e.photos[0].width} / {e.photos[0].height}"
-                    />
-                  {:else}
-                    <span class="ph" style:aspect-ratio="{e.photos[0].width} / {e.photos[0].height}"
-                    ></span>
-                  {/if}
-                {/if}
-                <span class="meta">
-                  <span class="ctitle">
-                    <i class:theirs={e.createdBy !== me} title={whoName(e)}></i>{e.title ||
-                      t('book.untitled')}
-                  </span>
-                  <span class="small muted">
-                    {dateText(e.happenedOn)}{e.photos.length > 1
-                      ? ` · ${t('book.photos', { n: e.photos.length })}`
-                      : ''}
-                  </span>
-                  {#if e.tags.length}
-                    <span class="tags small">
-                      {#each e.tags as x (x)}<span>#{x}</span>{/each}
+        <section class="stack month" aria-label={monthName(m.key)}>
+          <h3 class="glass mlabel small">{monthName(m.key)}</h3>
+          {#each m.blocks as b (b.kind === 'day' ? b.day : b.entries[0]?.id)}
+            {#if b.kind === 'day'}
+              <DayRow
+                day={b}
+                urls={snapLinks.urls}
+                {me}
+                {partnerName}
+                onPhoto={(s) => (snap = s)}
+              />
+            {:else}
+              <div class="memories">
+                {#each b.entries as e (e.id)}
+                  <button type="button" class="card" onclick={() => go(e.id)}>
+                    {#if e.photos[0]}
+                      {#if links.urls[e.photos[0].thumbPath]}
+                        <img src={links.urls[e.photos[0].thumbPath]} alt="" loading="lazy" />
+                      {:else}<span class="ph"></span>{/if}
+                    {/if}
+                    <span class="meta">
+                      <span class="ctitle">
+                        <i class:theirs={e.createdBy !== me} title={whoName(e)}></i>{e.title ||
+                          t('book.untitled')}
+                      </span>
+                      <span class="small muted">
+                        {dateText(e.happenedOn)}{e.photos.length > 1
+                          ? ` · ${t('book.photos', { n: e.photos.length })}`
+                          : ''}
+                      </span>
                     </span>
-                  {/if}
-                </span>
-              </button>
-            {/each}
-          </div>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {/each}
         </section>
       {/each}
     </div>
   {/if}
 </div>
+<SnapViewer {sync} {app} order={snaps} bind:open={snap} />
 
 <style>
   .page {
@@ -382,6 +414,17 @@
   }
   .add {
     margin: calc(2 * var(--P)) calc(2 * var(--P)) calc(2 * var(--P)) auto;
+  }
+  .tools {
+    display: flex;
+    gap: calc(3 * var(--P));
+    margin-left: auto;
+  }
+  .tool {
+    display: grid;
+    place-items: center;
+    width: var(--hit);
+    padding: 0;
   }
   .filters {
     display: grid;
@@ -426,22 +469,20 @@
     margin: 0;
     color: var(--ink-soft);
   }
-  .masonry {
-    columns: 3 calc(150 * var(--P));
-    column-gap: var(--space-1);
+  .month {
+    gap: var(--space-1);
   }
-  /* Phones and narrow windows: one full-width column rather than two thin ones. */
-  @media (max-width: 480px) {
-    .masonry {
-      columns: 1;
-    }
+  .memories {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(calc(200 * var(--P)), 1fr));
+    gap: var(--space-1);
   }
   .card {
     display: grid;
     width: 100%;
-    margin: 0 0 var(--space-1);
+    margin: 0;
     padding: 0;
-    break-inside: avoid;
+    align-content: start;
     text-align: left;
     min-height: 0;
     color: var(--ink);
@@ -452,6 +493,8 @@
   .ph {
     display: block;
     width: 100%;
+    aspect-ratio: 3 / 2;
+    max-height: calc(220 * var(--P));
     object-fit: cover;
   }
   .ph {

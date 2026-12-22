@@ -134,12 +134,7 @@
       />
     </div>
     {#if partner && vm.snap}
-      <button
-        type="button"
-        class="snaps"
-        onclick={() => openMain('swaps')}
-        title={t('swaps.title')}
-      >
+      <button type="button" class="snaps" onclick={() => openMain('snap')} title={t('snap.title')}>
         {#each [{ who: t('popup.snapYou'), sent: vm.snap.mine, thumb: vm.snap.mineThumb, them: false }, { who: partner.displayName, sent: vm.snap.theirs, thumb: vm.snap.theirsThumb, them: true }] as c (c.them)}
           <span class="chip small" class:them={c.them}>
             {#if c.thumb}<img src={c.thumb} alt="" />{/if}
@@ -153,12 +148,12 @@
       <div class="idea small">
         <Icon name="pail" scale={1} />
         {#if vm.idea}
-          <button type="button" class="link" onclick={() => openMain('bucket')}>
+          <button type="button" class="link" onclick={() => openMain('next')}>
             {t('popup.idea')}: {vm.idea.title}
           </button>
           <button type="button" class="link shuffle" onclick={shuffle}>{t('popup.shuffle')}</button>
         {:else}
-          <button type="button" class="link" onclick={() => openMain('bucket')}>
+          <button type="button" class="link" onclick={() => openMain('next')}>
             {t('popup.noIdeas')}
           </button>
         {/if}

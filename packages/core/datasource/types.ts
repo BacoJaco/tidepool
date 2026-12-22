@@ -186,23 +186,10 @@ export interface Ping {
   readonly createdAt: string;
 }
 
-export type EventKind = 'visit' | 'call' | 'date' | 'other';
-
-/** Something you're both looking forward to: a visit, a call, a date. */
-export interface SpaceEvent {
-  readonly id: string;
-  readonly createdBy: string;
-  readonly title: string;
-  readonly startsAt: string;
-  readonly kind: EventKind;
-}
-
-export interface EventInput {
-  readonly title: string;
-  readonly startsAt: string;
-  readonly kind: EventKind;
-}
-
+/**
+ * A label from when the bucket list was four lists. It isn't shown any more; it's kept so nothing
+ * is lost, and it still picks the starting tags of a memory.
+ */
 export type BucketCategory = 'video-date' | 'next-visit' | 'minecraft' | 'someday';
 export const BUCKET_CATEGORIES: readonly BucketCategory[] = [
   'video-date',
@@ -223,7 +210,9 @@ export interface BucketItem {
   readonly doneBy: string | null;
   /** The scrapbook memory made when it was checked off. */
   readonly scrapbookEntryId: string | null;
-  /** Order within its category, smallest first. Fractional so a move touches one row. */
+  /** When it's planned for. Without a date it's an idea for someday. */
+  readonly dueAt: string | null;
+  /** Order among the undated ideas, smallest first. Fractional so a move touches one row. */
   readonly sort: number;
   readonly createdAt: string;
   /** The id the creating device chose, so an item added offline can be matched up. */
@@ -233,7 +222,7 @@ export interface BucketItem {
 export interface BucketInput {
   readonly title: string;
   readonly note: string;
-  readonly category: BucketCategory;
+  readonly dueAt: string | null;
 }
 
 export type BucketPatch = Partial<
@@ -246,7 +235,7 @@ export const MAX_BUCKET_TITLE = 120;
 export interface PendingBucketItem {
   readonly id: string;
   readonly title: string;
-  readonly category: BucketCategory;
+  readonly dueAt: string | null;
 }
 
 /** A phone's Web Push subscription (from PushSubscription.toJSON()). */
@@ -344,16 +333,11 @@ export interface DataSource {
   ): Promise<Result<ScrapbookPhoto>>;
   deleteEntryPhoto(photo: ScrapbookPhoto): Promise<Result<void>>;
 
-  // Hearts and events. The server stamps the sender and space and rate-limits hearts.
+  // Hearts. The server stamps the sender and space and rate-limits hearts.
   /** Hearts in your space sent at or after `since` (ISO time), oldest first. */
   listPings(since: string): Promise<Result<Ping[]>>;
   /** `clientId` makes a retried send land once. Fails with 'rate_limited' past 30 per 10 min. */
   sendPing(spaceId: string, clientId: string): Promise<Result<Ping>>;
-  /** All events of your space, soonest first. */
-  listEvents(): Promise<Result<SpaceEvent[]>>;
-  /** Creates an event, or updates it when `id` is given. */
-  saveEvent(spaceId: string, input: EventInput, id?: string): Promise<Result<SpaceEvent>>;
-  deleteEvent(id: string): Promise<Result<void>>;
 
   // Bucket list. The server stamps done_at/done_by when an item is checked off.
   /** Every item, by category then sort. */

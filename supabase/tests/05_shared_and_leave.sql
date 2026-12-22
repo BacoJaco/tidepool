@@ -1,4 +1,4 @@
--- Shared tables (events, scrapbook, bucket list) and leaving a space.
+-- Shared tables (scrapbook, the list of ideas and plans) and leaving a space.
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -49,29 +49,35 @@ select public.create_space('UTC');
 insert into public.scrapbook_entries (happened_on, title) values (current_date, 'crab memory');
 insert into tests.vars select 'crab_entry', id::text from public.scrapbook_entries;
 
--- Events: stamped on insert, ownership can't be changed later.
+-- Plans: stamped on insert, ownership can't be changed later.
 select tests.login('fish');
-insert into public.events (title, starts_at, kind, created_by, space_id)
-values ('Next visit', now() + interval '12 days', 'visit', tests.id('turtle'), tests.id('crab'));
+insert into public.bucket_items (title, due_at, created_by, space_id)
+values ('Next visit', now() + interval '12 days', tests.id('turtle'), tests.id('crab'));
 select results_eq(
-  $$ select created_by, space_id from public.events $$,
-  $$ values (tests.id('fish'), tests.id('space')) $$,
-  'event is stamped with caller and space'
+  $$ select created_by, space_id, due_at > now() from public.bucket_items $$,
+  $$ values (tests.id('fish'), tests.id('space'), true) $$,
+  'plan is stamped with caller and space'
 );
 
 select tests.login('turtle');
-update public.events set title = 'Visit!', created_by = tests.id('turtle'), space_id = tests.id('crab');
+update public.bucket_items
+set title = 'Visit!', created_by = tests.id('turtle'), space_id = tests.id('crab');
 select results_eq(
-  $$ select title, created_by, space_id from public.events $$,
+  $$ select title, created_by, space_id from public.bucket_items $$,
   $$ values ('Visit!'::text, tests.id('fish'), tests.id('space')) $$,
-  'partner can edit an event but not its owner or space'
+  'partner can edit a plan but not its owner or space'
+);
+select throws_ok(
+  $$ insert into public.events (title, starts_at) values ('Old app', now()) $$,
+  '42501', null, 'the old plans table takes no new plans'
 );
 
 select tests.login('crab');
-select is((select count(*) from public.events)::int, 0, 'outsider sees no events');
-update public.events set title = 'x';
+select is((select count(*) from public.bucket_items)::int, 0, 'outsider sees no plans');
+update public.bucket_items set title = 'x';
 reset role;
-select is((select title from public.events), 'Visit!', 'outsider cannot edit events');
+select is((select title from public.bucket_items), 'Visit!', 'outsider cannot edit plans');
+delete from public.bucket_items;
 
 -- Bucket list: done_by/done_at follow the done flag; links stay inside the space.
 select tests.login('fish');
@@ -140,7 +146,7 @@ select throws_ok(
 -- Turtle adds content, then leaves without keeping it.
 select tests.login('turtle');
 insert into public.prompt_answers (body) values ('turtle answer');
-insert into public.events (title, starts_at) values ('Turtle call', now() + interval '1 day');
+insert into public.bucket_items (title, due_at) values ('Turtle call', now() + interval '1 day');
 insert into public.scrapbook_entries (happened_on, title) values (current_date, 'Turtle memory');
 insert into public.scrapbook_photos (id, entry_id, storage_path, thumb_path, width, height)
 select g, e.id, e.space_id || '/' || e.id || '/' || g || '.jpg',
@@ -150,13 +156,13 @@ where e.title = 'Turtle memory';
 select lives_ok($$ select public.leave_space() $$, 'leaving is one call');
 
 select is((select count(*) from public.spaces)::int, 0, 'leaver loses access immediately');
-select is((select count(*) from public.events)::int, 0, 'leaver sees no events');
+select is((select count(*) from public.bucket_items)::int, 0, 'leaver sees no plans');
 
 select tests.login('fish');
 select is((select status from public.spaces), 'dissolved', 'space is dissolved');
 select is((select count(*) from public.space_members)::int, 1, 'only the remaining partner is a member');
 select is(
-  (select count(*) from public.events where title = 'Turtle call')::int, 0,
+  (select count(*) from public.bucket_items where title = 'Turtle call')::int, 0,
   'leaver''s content is removed by default'
 );
 select is(
@@ -164,7 +170,7 @@ select is(
   'remaining partner keeps their own content (read-only)'
 );
 select throws_ok(
-  $$ insert into public.events (title, starts_at) values ('After', now()) $$, '42501', null,
+  $$ insert into public.bucket_items (title, due_at) values ('After', now()) $$, '42501', null,
   'dissolved space is read-only'
 );
 
@@ -185,11 +191,11 @@ insert into public.space_members (space_id, user_id) values
   (tests.id('space2'), tests.id('dove')),
   (tests.id('space2'), tests.id('eel'));
 select tests.login('eel');
-insert into public.events (title, starts_at) values ('Eel event', now());
+insert into public.bucket_items (title, due_at) values ('Eel plan', now());
 select public.leave_space(keep_shared => true);
 select tests.login('dove');
 select is(
-  (select count(*) from public.events where title = 'Eel event')::int, 1,
+  (select count(*) from public.bucket_items where title = 'Eel plan')::int, 1,
   'keep_shared leaves the leaver''s content visible to the partner'
 );
 

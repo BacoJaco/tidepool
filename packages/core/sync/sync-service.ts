@@ -1,6 +1,5 @@
 import type { SyncCache, SyncSnapshot } from '../cache/db.ts';
 import type {
-  BucketCategory,
   BucketInput,
   BucketItem,
   BucketPatch,
@@ -8,7 +7,6 @@ import type {
   PushSubscriptionInput,
   DataSource,
   Answer,
-  EventInput,
   HistoryDay,
   Invite,
   Ping,
@@ -22,14 +20,13 @@ import type {
   Session,
   Snapshot,
   Space,
-  SpaceEvent,
   Today,
 } from '../datasource/types.ts';
 import { buildExport, type ExportProgress } from '../export/export.ts';
 import { PhotoCache } from '../images/cache.ts';
 import { PhotoError, preparePhoto, type PhotoCodec } from '../images/photo.ts';
-import { BUCKET_CATEGORIES, MAX_BUCKET_TITLE, MAX_ENTRY_PHOTOS } from '../datasource/types.ts';
-import { inCategory, needsRenumber, sortAt } from '../bucket/bucket.ts';
+import { MAX_BUCKET_TITLE, MAX_ENTRY_PHOTOS } from '../datasource/types.ts';
+import { ideas, needsRenumber, sortAt } from '../bucket/bucket.ts';
 import {
   appError,
   err,
@@ -70,8 +67,6 @@ export interface SyncState {
   readonly error: AppError | null;
   /** Hearts from the last 24 hours, oldest first. */
   readonly pings: readonly Ping[];
-  /** Events of the space, soonest first (past ones included; the UI decides what to show). */
-  readonly events: readonly SpaceEvent[];
   /** Today's question, or null when not in a space (or not loaded yet). */
   readonly today: Today | null;
   /** Every day with a question, newest first, with the answers you may see. */
@@ -84,7 +79,7 @@ export interface SyncState {
   readonly scrapbook: readonly ScrapbookEntry[];
   /** Photos being added to entries (finished ones drop off the list). */
   readonly uploads: readonly PhotoUploadItem[];
-  /** Bucket-list items, by category then sort. */
+  /** Everything on your shared list: ideas, and plans (items with a date). */
   readonly bucket: readonly BucketItem[];
   /** Items added offline, waiting in the outbox: "Will add when online". */
   readonly pendingBucket: readonly PendingBucketItem[];
@@ -95,7 +90,8 @@ interface BucketPayload {
   readonly spaceId: string;
   readonly title: string;
   readonly note: string;
-  readonly category: BucketCategory;
+  /** Missing in items queued by older versions. */
+  readonly dueAt?: string | null;
   readonly sort: number;
 }
 
@@ -103,7 +99,7 @@ interface BucketPayload {
 export function bucketOutboxHandler(ds: DataSource): OutboxHandler {
   return (item) => {
     const p = item.payload as BucketPayload;
-    return ds.addBucketItem(p.spaceId, p, item.id);
+    return ds.addBucketItem(p.spaceId, { ...p, dueAt: p.dueAt ?? null }, item.id);
   };
 }
 
@@ -167,7 +163,6 @@ const INITIAL: SyncState = {
   lastSyncAt: null,
   error: null,
   pings: [],
-  events: [],
   today: null,
   history: [],
   pendingAnswer: null,
@@ -670,18 +665,8 @@ export class SyncService {
     return this.#thenRefresh(this.ds.setHomeTimezone(tz));
   }
 
-  saveEvent(input: EventInput, id?: string): Promise<Result<SpaceEvent>> {
-    const space = this.#state.space;
-    if (!space) return Promise.resolve(err('forbidden', 'no_space'));
-    return this.#thenRefresh(this.ds.saveEvent(space.id, input, id));
-  }
-
-  deleteEvent(id: string): Promise<Result<void>> {
-    return this.#thenRefresh(this.ds.deleteEvent(id));
-  }
-
   /**
-   * Add a bucket-list idea at the top of its category. Offline, it waits in the outbox and
+   * Add an idea at the top of the list, or a plan when it has a date. Offline, it waits in the outbox and
    * `pending` is true.
    */
   async addBucketItem(input: BucketInput): Promise<Result<{ pending: boolean }>> {
@@ -690,9 +675,8 @@ export class SyncService {
     const title = input.title.trim();
     if (!title || title.length > MAX_BUCKET_TITLE || input.note.length > 2000)
       return err('validation');
-    if (!BUCKET_CATEGORIES.includes(input.category)) return err('validation');
-    const sort = sortAt(inCategory(this.#state.bucket, input.category), 0);
-    const clean = { title, note: input.note.trim(), category: input.category, sort };
+    const sort = sortAt(ideas(this.#state.bucket), 0);
+    const clean = { title, note: input.note.trim(), dueAt: input.dueAt, sort };
     const res = await this.ds.addBucketItem(space.id, clean, crypto.randomUUID());
     if (res.ok) {
       this.#set({ ...this.#state, bucket: [...this.#state.bucket, res.value] });
@@ -704,7 +688,7 @@ export class SyncService {
       spaceId: space.id,
       ...clean,
     } satisfies BucketPayload);
-    const pendingBucket = [...this.#state.pendingBucket, { id, title, category: input.category }];
+    const pendingBucket = [...this.#state.pendingBucket, { id, title, dueAt: input.dueAt }];
     this.#set({ ...this.#state, pendingBucket });
     await this.#saveSnapshot();
     return ok({ pending: true });
@@ -739,18 +723,13 @@ export class SyncService {
   }
 
   /**
-   * Put an item at `index` among the open items of `category` (counted without the item
-   * itself). Only the moved row changes, unless the column has run out of room between two
-   * values; then the column is renumbered first.
+   * Put an idea at `index` among the open, undated ones (counted without the idea itself). Only the moved row changes, unless the list has run out of room between two
+   * values; then the list is renumbered first.
    */
-  async moveBucketItem(
-    id: string,
-    category: BucketCategory,
-    index: number,
-  ): Promise<Result<BucketItem>> {
+  async moveBucketItem(id: string, index: number): Promise<Result<BucketItem>> {
     const item = this.#state.bucket.find((b) => b.id === id);
     if (!item) return err('validation');
-    let column = inCategory(this.#state.bucket, category).filter((b) => b.id !== id);
+    let column = ideas(this.#state.bucket).filter((b) => b.id !== id);
     const sort = sortAt(column, index);
     const i = Math.max(0, Math.min(index, column.length));
     const neighbours = [column[i - 1]?.sort, sort, column[i]?.sort].filter(
@@ -762,10 +741,10 @@ export class SyncService {
         const res = await this.updateBucketItem(b.id, { sort: n });
         if (!res.ok) return res;
       }
-      column = inCategory(this.#state.bucket, category).filter((b) => b.id !== id);
-      return this.updateBucketItem(id, { category, sort: sortAt(column, index) });
+      column = ideas(this.#state.bucket).filter((b) => b.id !== id);
+      return this.updateBucketItem(id, { sort: sortAt(column, index) });
     }
-    return this.updateBucketItem(id, { category, sort });
+    return this.updateBucketItem(id, { sort });
   }
 
   async deleteBucketItem(id: string): Promise<Result<void>> {
@@ -788,7 +767,7 @@ export class SyncService {
           ...b,
           ...(patch.title !== undefined && { title: patch.title.trim() }),
           ...(patch.note !== undefined && { note: patch.note.trim() }),
-          ...(patch.category !== undefined && { category: patch.category }),
+          ...(patch.dueAt !== undefined && { dueAt: patch.dueAt }),
           ...(patch.sort !== undefined && { sort: patch.sort }),
           ...(patch.scrapbookEntryId !== undefined && {
             scrapbookEntryId: patch.scrapbookEntryId,
@@ -863,7 +842,6 @@ export class SyncService {
         ...INITIAL,
         ...cached,
         pings: cached.pings ?? [],
-        events: cached.events ?? [],
         today: cached.today ?? null,
         history: cached.history ?? [],
         pendingAnswer: cached.pendingAnswer ?? null,
@@ -895,11 +873,10 @@ export class SyncService {
 
     const now = this.#now();
     const since = new Date(now.getTime() - DAY_MS).toISOString();
-    const [profiles, space, pings, events] = await Promise.all([
+    const [profiles, space, pings] = await Promise.all([
       this.ds.listProfiles(),
       this.ds.getSpace(),
       this.ds.listPings(since),
-      this.ds.listEvents(),
     ]);
     if (this.#state.session?.userId !== session.userId) return; // signed out meanwhile
 
@@ -926,7 +903,6 @@ export class SyncService {
       !profiles.ok ||
       !space.ok ||
       !pings.ok ||
-      !events.ok ||
       !today.ok ||
       !history.ok ||
       !snapshots.ok ||
@@ -934,9 +910,8 @@ export class SyncService {
       !bucket.ok
     ) {
       const error =
-        [profiles, space, pings, events, today, history, snapshots, scrapbook, bucket].find(
-          (r) => !r.ok,
-        )?.error ?? null;
+        [profiles, space, pings, today, history, snapshots, scrapbook, bucket].find((r) => !r.ok)
+          ?.error ?? null;
       if (error?.code === 'auth') {
         await this.#toSignedOut();
         return;
@@ -971,7 +946,6 @@ export class SyncService {
       space: space.value,
       lastSyncAt: now.toISOString(),
       pings: pings.value,
-      events: events.value,
       heartsSeenAt: this.#heartsSeenAt,
       today: today.value,
       history: history.value,
@@ -988,7 +962,6 @@ export class SyncService {
       ...this.#state,
       ...snapshot,
       pings: pings.value,
-      events: events.value,
       today: today.value,
       history: history.value,
       pendingAnswer,
@@ -1047,7 +1020,6 @@ export class SyncService {
       space: s.space,
       lastSyncAt: s.lastSyncAt,
       pings: s.pings,
-      events: s.events,
       heartsSeenAt: this.#heartsSeenAt,
       today: s.today,
       history: s.history,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Profile, SyncState } from '@tidepool/core';
+import type { BucketItem, Profile, SyncState } from '@tidepool/core';
 import { connectBus, parseRequest, serveBus, type Transport } from './bus.ts';
 import type { BusEvent } from './protocol.ts';
 import { popupViewModel } from './view-model.ts';
@@ -131,7 +131,6 @@ describe('popupViewModel', () => {
     lastSyncAt: null,
     error: null,
     pings: [],
-    events: [],
     today: null,
     history: [],
     pendingAnswer: null,
@@ -184,6 +183,7 @@ describe('popupViewModel', () => {
       doneAt: null,
       doneBy: null,
       scrapbookEntryId: null,
+      dueAt: null,
       sort: 0,
       createdAt: '2026-12-01T00:00:00Z',
       clientId: null,
@@ -211,22 +211,10 @@ describe('popupViewModel', () => {
           ping('b', '2026-12-10T11:00:00Z'),
           ping('b', '2026-12-09T11:00:00Z'),
         ],
-        events: [
-          {
-            id: 'e1',
-            createdBy: 'a',
-            title: 'Visit',
-            startsAt: '2026-12-20T00:00:00Z',
-            kind: 'visit',
-          },
-          {
-            id: 'e0',
-            createdBy: 'a',
-            title: 'Old',
-            startsAt: '2026-12-01T00:00:00Z',
-            kind: 'call',
-          },
-        ],
+        bucket: [
+          { id: 'e1', title: 'Visit', dueAt: '2026-12-20T00:00:00Z', done: false },
+          { id: 'e0', title: 'Old', dueAt: '2026-12-01T00:00:00Z', done: false },
+        ] as BucketItem[],
       },
       {
         now,

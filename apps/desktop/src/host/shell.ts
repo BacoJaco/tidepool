@@ -95,11 +95,12 @@ export async function startShell(sync: SyncService): Promise<Shell> {
   };
   let snapThumbs: { mine: string | null; theirs: string | null } = { mine: null, theirs: null };
   let snapKey = '';
-  // The idea card keeps its pick until it's checked off, deleted or shuffled.
+  // The idea card keeps its pick until it's checked off, given a date, deleted or shuffled.
   let ideaId: string | null = null;
   const vm = () => {
     const s = state ?? sync.state;
-    if (!s.bucket.some((b) => b.id === ideaId && !b.done)) ideaId = pickIdea(s.bucket)?.id ?? null;
+    if (!s.bucket.some((b) => b.id === ideaId && !b.done && !b.dueAt))
+      ideaId = pickIdea(s.bucket)?.id ?? null;
     return popupViewModel(s, { weather, now: new Date(), snapThumbs, ideaId });
   };
 
