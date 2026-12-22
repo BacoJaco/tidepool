@@ -136,6 +136,8 @@ export function lookVars(
     '--accent': a.a,
     '--accent-strong': g.light ? a.d : a.a,
     '--on-accent': ON_ACCENT,
+    // Dark in both looks: white text goes on it.
+    '--mine': a.d,
     '--partner': b.s,
     '--partner-soft': `color-mix(in srgb, ${b.a} ${g.light ? 45 : 35}%, transparent)`,
     'color-scheme': g.light ? 'light' : 'dark',

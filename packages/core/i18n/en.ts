@@ -113,7 +113,7 @@ export const en = {
   'action.kiss': 'Kiss',
   'action.hit': 'Hit',
   'action.dizzy': 'Too dizzy',
-  'action.mine': 'You {n}',
+  'action.label': '{action}. Today: you {mine}, {name} {theirs}',
   'poke.hitYou': '{name} hit you!',
   'poke.hitYouMany': '{name} hit you {n} times!',
   'poke.kissedYou': '{name} kissed you',
