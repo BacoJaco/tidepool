@@ -8,7 +8,7 @@
 
 - **Send a heart.** One tap, and it lands on the other person's screen and phone.
 - **Hit or kiss.** Pick one from Action in the bottom bar. The fish rams, the turtle headbutts, and they can get you back.
-- **Answer today's question.** Open Today on the beach; a coral dot means something is new. You both get the same one each day. Neither answer shows until you've both written yours.
+- **Answer today's question.** You both get the same one each day. Neither answer shows until you've both written yours. It's under Today on the beach, where a coral dot means something is new.
 - **Swap a snapshot.** One photo each, every day, revealed once you've both sent one.
 - **Look back.** Your memories, answers and snapshots sit together in one timeline, with photos, notes and tags.
 - **Plan what's next.** One list of things to do together. Give one a date and it counts down at the top of the beach; finish one and it can become a memory.
