@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Poke, PokeKind, Profile } from '@tidepool/core';
+  import type { actionsToday, Poke, PokeKind, Profile } from '@tidepool/core';
   import { t } from '@tidepool/core/i18n';
   import { DEFAULT_NOTIFY, DEFAULT_QUIET, inQuietHours, isPaused } from '@tidepool/core/prefs';
   import { onMount, untrack } from 'svelte';
@@ -8,6 +8,7 @@
   import { accentFor, type Kind } from '../scene/sprites.ts';
   import { isAsleep, phaseAt, seasonAt, type Weather } from '../scene/time.ts';
   import { playEffect } from '../sound/chime.ts';
+  import ActionMenu from './ActionMenu.svelte';
 
   let {
     me,
@@ -20,7 +21,8 @@
     pokes = [],
     onPoke,
     onPokesSeen,
-    partnerDizzy = $bindable(false),
+    acting = $bindable(false),
+    counts = null,
     watching = () => document.visibilityState === 'visible',
   }: {
     me: Profile | null;
@@ -30,7 +32,7 @@
     /** A backdrop only: no name tags and no clicks. */
     decor?: boolean;
     /** Called when you click either character while paired. */
-    onHeart?: () => void;
+    onHeart?: () => Promise<string | null>;
     /** Counts up each time a heart arrives from your partner; plays it flying to you. */
     heartsIn?: number;
     /** Your partner's hits and kisses that haven't played yet. */
@@ -39,8 +41,10 @@
     onPoke?: (kind: PokeKind) => Promise<string | null>;
     /** These are playing now. */
     onPokesSeen?: (ids: string[]) => void;
-    /** Your partner was hit too often and can't be hit for now. Set by the scene. */
-    partnerDizzy?: boolean;
+    /** The bubble of actions is open over your character. */
+    acting?: boolean;
+    /** Today's hearts, kisses and hits, shown in the bubble. */
+    counts?: ReturnType<typeof actionsToday> | null;
     /** Whether someone could see the scene now. Hits and kisses wait until it's true. */
     watching?: () => boolean | Promise<boolean>;
   } = $props();
@@ -92,8 +96,25 @@
     $state(null);
   /** Hits and kisses on their way to you that the note doesn't mention yet. */
   const coming: Record<PokeKind, number> = { hit: 0, kiss: 0 };
+  const partnerDizzy = $derived(!!partner && partner.userId in dizzy);
+
+  const menu = $derived(acting && !decor && !!me && !!partner);
+  // Stand still under the bubble. Read before touching the engine, like the state below.
   $effect(() => {
-    partnerDizzy = !!partner && partner.userId in dizzy;
+    const held = menu ? (me?.userId ?? null) : null;
+    engine?.hold(held);
+  });
+  /** Where the bubble points. It stays put while a kiss or a hit takes you somewhere else. */
+  let spot: { x: number; y: number } | null = $state(null);
+  const mine = $derived(tags.find((g) => g.l.id === me?.userId));
+  $effect(() => {
+    if (!menu) spot = null;
+    else if (mine && (!spot || !mine.l.away)) {
+      const x = mine.l.cx * css.scale;
+      // Not for a hop: the buttons shouldn't move under your finger.
+      if (!spot || Math.abs(x - spot.x) > css.scale)
+        spot = { x, y: mine.y - (tagSize[mine.l.id]?.h ?? 0) };
+    }
   });
 
   const actors = $derived.by((): SceneActor[] => {
@@ -166,13 +187,8 @@
     dizzy = on ? { ...rest, [id]: Date.now() + DIZZY_MS } : rest;
   }
 
-  /** Play a heart flying to your partner (the caller sends it). */
-  export function showHeart() {
-    if (me && partner) engine?.sendHeart(me.userId, partner.userId);
-  }
-
-  /** Hit or kiss your partner, from the Action button or Get them back. */
-  export async function poke(kind: PokeKind) {
+  /** Hit or kiss your partner, from the bubble or Get them back. */
+  async function poke(kind: PokeKind) {
     if (!me || !partner || !engine || !onPoke) return;
     if (kind === 'hit' && partnerDizzy) return;
     const to = partner.userId;
@@ -279,14 +295,15 @@
     return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
   }
 
-  function sendHeart() {
+  async function sendHeart() {
     if (!me || !partner || !engine) return;
-    showHeart();
-    onHeart?.();
+    engine.sendHeart(me.userId, partner.userId);
+    const error = await onHeart?.();
+    if (error) note = { kind: 'error', n: 0, text: error, left: 5 };
   }
 
   function onClick(e: MouseEvent) {
-    if (engine?.actorAt(...artPoint(e))) sendHeart();
+    if (engine?.actorAt(...artPoint(e))) void sendHeart();
   }
 
   onMount(() => {
@@ -342,6 +359,18 @@
         {tagText(l)}
       </span>
     {/each}
+    {#if menu && spot}
+      <ActionMenu
+        {...spot}
+        width={css.w}
+        away={mine?.l.away ?? false}
+        {counts}
+        partnerName={partner?.displayName ?? ''}
+        dizzy={partnerDizzy}
+        onAct={(action) => void (action === 'heart' ? sendHeart() : poke(action))}
+        onClose={() => (acting = false)}
+      />
+    {/if}
   </div>
   {#if me && partner && !decor}
     <button class="sr-only" onclick={sendHeart}>{t('scene.heart')}</button>

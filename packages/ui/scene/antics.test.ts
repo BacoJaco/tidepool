@@ -81,14 +81,18 @@ describe('hits and kisses', () => {
         const rejoin = plan[who](plan.rejoin);
         const again = plan[who](plan.again);
         expect(Math.hypot(rejoin.x - again.x, rejoin.y - again.y)).toBeLessThan(1);
+        // The biggest step is checked once at the end: an expect for each one takes seconds.
+        let most = 0;
         for (let t = 0; t < plan.end; t += 0.01) {
           const p = plan[who](t);
           const q = plan[who](t + 0.01);
           // Popping into the ball moves `y` from the fish's middle to the ball's foot.
           const y = (v: typeof p) => (v.ball ? v.y - BALL_R : v.y);
-          if (p.ball === q.ball) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThan(4);
-          else expect(Math.hypot(p.x - q.x, y(p) - y(q))).toBeLessThan(4);
+          const dy = p.ball === q.ball ? p.y - q.y : y(p) - y(q);
+          const step = Math.hypot(p.x - q.x, dy);
+          most = Math.max(most, step);
         }
+        expect(most).toBeLessThan(4);
       }
     }
   });

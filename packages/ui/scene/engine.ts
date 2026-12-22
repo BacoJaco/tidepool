@@ -45,6 +45,8 @@ export interface LabelPos {
   /** The middle of the character. */
   readonly cx: number;
   readonly cy: number;
+  /** Moved from its place by a hit or a kiss. */
+  away: boolean;
 }
 
 interface Playing {
@@ -138,6 +140,7 @@ export class PoolEngine {
   #ct = 0;
   #clocks = new Map<string, number>();
   #balls = new Map<string, Ball>();
+  #held: string | null = null;
   #antic: Playing | null = null;
   #queue: Playing[] = [];
   #sparks: { x: number; y: number; a: number; t: number }[] = [];
@@ -244,6 +247,11 @@ export class PoolEngine {
   /** Play a hit or a kiss, after any that are already waiting. */
   play(kind: AnticKind, from: string, to: string, done: () => void): void {
     this.#queue.push({ kind, from, to, done, plan: null, at: 0, beaten: false, splashed: 0 });
+  }
+
+  /** Keep a character where it is, while its bubble of actions is open. */
+  hold(id: string | null): void {
+    this.#held = id;
   }
 
   #endAntics(): void {
@@ -509,8 +517,8 @@ export class PoolEngine {
       return -lift - Math.round(Math.abs(Math.sin(left * 9)) * 3);
     };
     const next = this.#antic ?? this.#queue[0];
-    /** Standing still, about to be moved by a hit or kiss. */
-    const frozen = (id: string) => next?.from === id || next?.to === id;
+    /** Standing still: held, or about to be moved by a hit or kiss. */
+    const frozen = (id: string) => this.#held === id || next?.from === id || next?.to === id;
     const clock = (a: SceneActor, i: number, paused: boolean) => {
       const v = (this.#clocks.get(a.id) ?? i * 3) + (paused ? 0 : dt);
       this.#clocks.set(a.id, v);
@@ -647,7 +655,7 @@ export class PoolEngine {
     const drawTurtle = (e: Entry) => {
       const tuck = e.pose?.tuck === true;
       const flat = lying(e);
-      const rest = e.pose ? !e.pose.moving : e.a.asleep || flat;
+      const rest = e.pose ? !e.pose.moving : e.a.asleep || flat || this.#held === e.a.id;
       const fr = frame(5, rest);
       const cv = sprite('turtle', fr, expr(e), tuck, e.a.design);
       const x0 = Math.round(e.x - cv.width / 2);
@@ -674,6 +682,7 @@ export class PoolEngine {
         x: x0 + 2,
         y: y0 - (flat ? 9 : 1),
         state: stateOf(e),
+        away: !!e.pose,
         cx: x0 + (cv.width >> 1),
         cy: y0 + (cv.height >> 1),
       });
@@ -763,6 +772,7 @@ export class PoolEngine {
         x: cx - R + 2,
         y: cy - R - (flat ? 9 : 1),
         state: stateOf(e),
+        away: !!e.pose,
         cx,
         cy,
       });
@@ -802,6 +812,7 @@ export class PoolEngine {
         x: x0 + 2,
         y: y0 - (flat ? 9 : 1),
         state: stateOf(e),
+        away: !!e.pose,
         cx: x0 + (cv.width >> 1),
         cy: y0 + (cv.height >> 1),
       });

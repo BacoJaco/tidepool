@@ -90,7 +90,7 @@
     color: var(--accent-strong);
   }
   .chip.fresh {
-    color: var(--partner);
+    color: var(--partner-strong);
   }
   .done {
     color: var(--accent-strong);

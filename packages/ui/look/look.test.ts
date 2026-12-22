@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { iconPath } from './icons.ts';
-import { frameURL, GLASS, lookVars, pixelSize } from './look.ts';
+import { frameURL, PAPER, lookVars, pixelSize } from './look.ts';
 
 const hex = (c: string): [number, number, number] => {
   const n = parseInt(c.slice(1), 16);
@@ -12,18 +12,6 @@ const lum = (c: string) => {
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-/** An `rgba(r,g,b,a)` fill composited over an opaque `#rrggbb`, as `#rrggbb`. */
-const over = (rgba: string, bg: string) => {
-  const [r, g, b, a] = rgba.match(/[\d.]+/g)!.map(Number) as [number, number, number, number];
-  const base = hex(bg);
-  return (
-    '#' +
-    [r, g, b]
-      .map((v, i) => Math.round(v * a + base[i]! * (1 - a)))
-      .map((v) => v.toString(16).padStart(2, '0'))
-      .join('')
-  );
 };
 const contrast = (a: string, b: string) => {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
@@ -52,22 +40,22 @@ describe('lookVars', () => {
   });
 
   it('keeps text readable on the page colour at every time of day (WCAG AA)', () => {
-    for (const g of Object.values(GLASS)) {
+    for (const g of Object.values(PAPER)) {
       expect(contrast(g.ink, g.page)).toBeGreaterThanOrEqual(7);
       expect(contrast(g.soft, g.page)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it('keeps text readable on panels over any scene, also with light or dark kept on', () => {
-    const phases = Object.keys(GLASS) as (keyof typeof GLASS)[];
-    for (const ui of phases)
-      for (const scene of phases) {
-        const v = lookVars(ui, 'fish', 'turtle', scene);
-        for (const fill of [v['--glass']!, v['--panel']!]) {
-          const bg = over(fill, GLASS[scene].page);
-          expect(contrast(v['--ink']!, bg), `${ui} over ${scene}`).toBeGreaterThanOrEqual(4.5);
-          expect(contrast(v['--ink-soft']!, bg), `${ui} over ${scene}`).toBeGreaterThanOrEqual(4.5);
-        }
+  it('keeps text readable on panels and in fields', () => {
+    for (const phase of Object.keys(PAPER) as (keyof typeof PAPER)[])
+      for (const [me, partner] of [
+        ['fish', 'turtle'],
+        ['turtle', 'fish'],
+      ] as const) {
+        const v = lookVars(phase, me, partner);
+        for (const bg of [PAPER[phase].fill, PAPER[phase].fld])
+          for (const ink of ['--ink', '--ink-soft', '--accent-strong', '--partner-strong'])
+            expect(contrast(v[ink]!, bg), `${ink} at ${phase}`).toBeGreaterThanOrEqual(4.5);
       }
   });
 });

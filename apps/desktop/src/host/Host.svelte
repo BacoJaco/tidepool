@@ -2,7 +2,6 @@
   import { invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { actionsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
-  import ActionMenu from '@tidepool/ui/components/ActionMenu.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
   import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
@@ -55,19 +54,8 @@
     return res.ok ? null : res.error.message;
   }
 
-  let scene: PoolScene | undefined = $state();
-  /** Your partner's character can't be hit for now. */
-  let dizzy = $state(false);
-
-  /** From the Action button. A failed hit or kiss is reported over the beach instead. */
-  async function act(action: 'heart' | PokeKind): Promise<string | null> {
-    if (action !== 'heart') {
-      await scene?.poke(action);
-      return null;
-    }
-    scene?.showHeart();
-    return sendHeart();
-  }
+  /** The bubble of actions is open over your character. */
+  let acting = $state(false);
 
   async function sendPoke(kind: PokeKind): Promise<string | null> {
     const res = await sync.sendPoke(kind);
@@ -184,13 +172,13 @@
 
 <div class="backdrop">
   <PoolScene
-    bind:this={scene}
-    bind:partnerDizzy={dizzy}
+    bind:acting
+    {counts}
     me={$sync.me}
     partner={$sync.partner}
     weather={sceneWeather(live.me)}
     decor={!(ready && home)}
-    onHeart={() => void sendHeart()}
+    onHeart={sendHeart}
     {heartsIn}
     pokes={$sync.pokes}
     onPoke={sendPoke}
@@ -261,16 +249,16 @@
         {#if home && $sync.partner}
           <TodayBar app={$sync} {seenDay} onOpen={(what) => go(`/${what}`)} />
         {/if}
-        {#snippet actions()}
-          <ActionMenu onAct={act} {counts} {dizzy} partnerName={$sync.partner?.displayName ?? ''} />
-        {/snippet}
         <IconNav
-          drawer={$sync.partner
+          action={$sync.partner
             ? {
                 icon: 'action',
                 label: t('action.title'),
-                content: actions,
-                onOpen: () => go('/home'),
+                open: acting && home,
+                onToggle: () => {
+                  acting = !(acting && home);
+                  go('/home');
+                },
               }
             : undefined}
           label={t('nav.label')}
