@@ -2,7 +2,7 @@
 
 **A tiny shared beach for two people who are far apart.** One of you is the turtle, one is the fish. Tidepool sits quietly in your Windows tray and on your phone, and gives you small ways to be together during the day.
 
-![The Tidepool beach on a summer afternoon: a turtle on the sand, a fish in the tide pool, and both cities' time and weather along the top](docs/screenshots/beach-day.png)
+![The Tidepool beach on a summer afternoon: a turtle on the sand under a rainbow of a kiss, a heart and a boxing glove, a fish in the tide pool, and both cities' time and weather along the top](docs/screenshots/beach-day.png)
 
 ## What you can do
 
@@ -18,9 +18,9 @@ The beach follows your day. It gets dark when you do, changes with the seasons, 
 
 ![The same beach on a snowy winter night, with the lantern and the house windows lit](docs/screenshots/beach-night.png)
 
-| Us                                                                               | Next                                                                   |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| ![A day's answers and snapshots, above a sunset memory](docs/screenshots/us.png) | ![One list, with dated plans counting down](docs/screenshots/next.png) |
+| Today                                                                                              | Us                                                                               | Next                                                                   |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| ![Today's hearts, kisses and hits, above both answers to the question](docs/screenshots/today.png) | ![A day's answers and snapshots, above a sunset memory](docs/screenshots/us.png) | ![One list, with dated plans counting down](docs/screenshots/next.png) |
 
 ### On your phone
 
