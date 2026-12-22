@@ -40,7 +40,7 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 ## Beach scene
 
 - `packages/ui/scene`: `world.ts` builds the static beach once per size, season, weather and lighting; `engine.ts` (`PoolEngine`) draws water, characters, hearts, weather and light every frame (~30 fps, paused while the window is hidden); `sprites.ts` holds the pixel art; `time.ts` works out phase of day, season and sleep.
-- `PoolScene.svelte` turns `me`/`partner` profiles into scene actors, picks a whole-number pixel scale, overlays name tags as HTML, and handles clicks (yourself: send a heart; partner: a gentle poke). A hidden text description covers screen readers.
+- `PoolScene.svelte` turns `me`/`partner` profiles into scene actors, picks a whole-number pixel scale, overlays name tags as HTML, and handles clicks (yourself: send a heart; partner: a small ring with Hit and Kiss). A hidden text description covers screen readers.
 - The fish's water ball (`theme.fishBall`) follows the turtle a short gap behind it, within a lane on the sand.
 
 ## Sections
@@ -113,6 +113,14 @@ The phone menu also has a camera button for today's snapshot (`apps/phone/src/ta
 - One tap sends a heart (`SyncService.sendHeart`). Hearts are not queued offline: one should arrive now or not at all. The server allows 30 per 10 minutes.
 - `SyncService` keeps the last 24 hours of hearts for today's tally and reports new hearts from your partner through `onHearts`. A watermark saved in the cache means hearts are announced once and never replayed after a restart or reconnect.
 - Desktop, when a heart arrives: the tray heart animation, a Windows notification ("🐢 is thinking of you") and a short synthesised chime, each switchable in Settings → Notifications. During quiet hours (default 23:00–08:00) only the tray animates. Several hearts within a minute become one more notification with the total. The scene plays a heart flying to you, in the main window and the popup.
+
+## Hits and kisses
+
+- Clicking your partner on the beach opens a ring with Hit and Kiss. Each one is a row in `pokes` (`SyncService.sendPoke`, 60 per 10 minutes), a table of its own so older versions don't count them as hearts and nothing is pushed to a phone.
+- A row waits with `seen_at` empty until the other person has the beach in front of them (on desktop, the window has to be showing). `PoolScene` then plays everything waiting, one animation per kind ("hit you 4 times!"), and `markPokesSeen` clears it on every device. Played rows are deleted after a day, unplayed ones after 30 days (`tidepool-poke-cleanup`).
+- `scene/antics.ts` works out where both characters are at each moment, for a swimming fish, a fish in its ball and a turtle; `PoolEngine.play` queues and draws them. The same action again starts from where the last one ended. With reduced motion nobody moves and the screen doesn't shake.
+- Five hits within a minute make a character dizzy for a minute (`scene/dizzy.ts`). Each device works this out for itself. Hitting or kissing gets you back on your feet.
+- The bonk and smooch follow the chime switch, its volume, quiet hours and pauses.
 
 ## Desktop shell
 

@@ -6,7 +6,7 @@ import { accentFrom, designFor, mainColour, paintShift, type Accent } from './av
 import { canvas, ctx2d, ell, hs, lit, mix, spr, t4, type SetPx } from './util.ts';
 
 export type Kind = 'fish' | 'turtle';
-export type Expr = 'open' | 'blink' | 'happy' | 'shock' | 'sleep';
+export type Expr = 'open' | 'blink' | 'happy' | 'shock' | 'sleep' | 'dizzy';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
 const DK = '#2a1a24';
@@ -44,6 +44,17 @@ function face(set: SetPx, ex: number, ey: number, expr: Expr, iris: string): voi
     set(ex, ey + 1, DK);
     set(ex + 1, ey + 1, DK);
     set(ex + 2, ey + 2, DK);
+    return;
+  }
+  if (expr === 'dizzy') {
+    for (const [x, y] of [
+      [-1, 0],
+      [1, 0],
+      [0, 1],
+      [-1, 2],
+      [1, 2],
+    ] as const)
+      set(ex + x, ey + y, DK);
     return;
   }
   if (expr === 'shock') {

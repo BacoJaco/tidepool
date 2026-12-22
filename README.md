@@ -7,6 +7,7 @@
 ## What you can do
 
 - **Send a heart.** One tap, and it lands on the other person's screen and phone.
+- **Hit or kiss.** Click your partner on the beach. The fish rams, the turtle headbutts, and they can get you back.
 - **Answer today's question.** You both get the same one each day. Neither answer shows until you've both written yours.
 - **Swap a snapshot.** One photo each, every day, revealed once you've both sent one.
 - **Look back.** Your memories, answers and snapshots sit together in one timeline, with photos, notes and tags.

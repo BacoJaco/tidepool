@@ -129,6 +129,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"pokes": {
+                  Row: {
+                    "client_id": string | null,"created_at": string,"created_by": string,"id": string,"kind": string,"seen_at": string | null,"space_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"kind": string,"seen_at"?: string | null,"space_id": string
+                  }
+                  Update: {
+                    "client_id"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"kind"?: string,"seen_at"?: string | null,"space_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pokes_space_id_fkey"
+      columns: ["space_id"]
+isOneToOne: false
+      referencedRelation: "spaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "avatar_id": string | null,"city_label": string | null,"created_at": string,"display_name": string,"lat": number | null,"lon": number | null,"notify_prefs": NonNullable<Json>,"quiet_hours": NonNullable<Json>,"sleep_end": string | null,"sleep_start": string | null,"temp_unit": string,"theme": NonNullable<Json>,"timezone": string,"updated_at": string,"user_id": string

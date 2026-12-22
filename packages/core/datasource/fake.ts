@@ -12,6 +12,8 @@ import type {
   HistoryDay,
   Invite,
   Ping,
+  Poke,
+  PokeKind,
   Profile,
   ProfileInput,
   RealtimeStatus,
@@ -54,6 +56,10 @@ export class FakeServer {
   demoHeartMs: number | null = null;
   spaces: FakeSpace[] = [];
   pings: (Ping & { spaceId: string; clientId: string | null })[] = [];
+  pokes: (Poke & { spaceId: string; createdBy: string; clientId: string; seen: boolean })[] = [];
+  /** Demo mode: the pretend partner hits or kisses back this long after you do (ms). */
+  demoPokeBackMs: number | null = null;
+  demoPokeTimer: ReturnType<typeof setTimeout> | null = null;
   /** Demo mode: the pretend partner answers today's question this long after pairing (ms). */
   demoAnswerMs: number | null = null;
   dailyPrompts: { spaceId: string; day: string; promptId: number }[] = [];
@@ -490,6 +496,7 @@ export class FakeDataSource implements DataSource {
     if (!space || !this.#session) return err('forbidden', 'no_space');
     const me = this.#session.userId;
     space.memberIds = space.memberIds.filter((id) => id !== me);
+    this.server.pokes = this.server.pokes.filter((p) => p.createdBy !== me);
     space.status = 'dissolved';
     space.inviteCode = space.inviteExpiresAt = null;
     this.server.changed(space.id, 'space_members');
@@ -884,6 +891,63 @@ export class FakeDataSource implements DataSource {
     this.server.pings.push({ ...ping, spaceId, clientId });
     this.server.changed(spaceId, 'pings');
     return ok(ping);
+  }
+
+  async listPokes(): Promise<Result<Poke[]>> {
+    if (!this.#session) return err('auth');
+    const me = this.#session.userId;
+    const space = this.#space();
+    if (!space) return ok([]);
+    return ok(
+      this.server.pokes
+        .filter((p) => p.spaceId === space.id && p.createdBy !== me && !p.seen)
+        .map(({ id, kind, createdAt }) => ({ id, kind, createdAt })),
+    );
+  }
+
+  async sendPoke(spaceId: string, kind: PokeKind, clientId: string): Promise<Result<void>> {
+    if (!this.#session) return err('auth');
+    const space = this.#space();
+    if (!space || space.id !== spaceId || space.status !== 'active')
+      return err('forbidden', 'no_space');
+    if (this.server.pokes.some((p) => p.clientId === clientId)) return ok(undefined);
+    const me = this.#session.userId;
+    const since = Date.now() - 600_000;
+    const recent = this.server.pokes.filter(
+      (p) => p.createdBy === me && Date.parse(p.createdAt) > since,
+    );
+    if (recent.length >= 60) return err('rate_limited');
+    const add = (createdBy: string, id: string) => {
+      this.server.pokes.push({
+        id: this.server.id(),
+        kind,
+        createdAt: new Date().toISOString(),
+        spaceId,
+        createdBy,
+        clientId: id,
+        seen: false,
+      });
+      this.server.changed(spaceId, 'pokes');
+    };
+    add(me, clientId);
+    const partner = space.memberIds.find((id) => id !== me);
+    if (this.server.demoPokeBackMs !== null && partner) {
+      if (this.server.demoPokeTimer) clearTimeout(this.server.demoPokeTimer);
+      this.server.demoPokeTimer = setTimeout(() => {
+        if (space.status === 'active') add(partner, this.server.id());
+      }, this.server.demoPokeBackMs);
+    }
+    return ok(undefined);
+  }
+
+  async markPokesSeen(ids: readonly string[]): Promise<Result<void>> {
+    if (!this.#session) return err('auth');
+    const me = this.#session.userId;
+    const space = this.#space();
+    for (const p of this.server.pokes)
+      if (p.spaceId === space?.id && p.createdBy !== me && ids.includes(p.id)) p.seen = true;
+    if (space) this.server.changed(space.id, 'pokes');
+    return ok(undefined);
   }
 
   async listBucket(): Promise<Result<BucketItem[]>> {

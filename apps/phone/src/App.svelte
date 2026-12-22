@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { heartsToday, nextPlan, t } from '@tidepool/core';
+  import { heartsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
   import CornerButton from '@tidepool/ui/components/CornerButton.svelte';
   import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
@@ -47,6 +47,12 @@
     const res = await sync.sendHeart();
     return res.ok ? null : res.error.message;
   }
+
+  async function sendPoke(kind: PokeKind): Promise<string | null> {
+    const res = await sync.sendPoke(kind);
+    return res.ok ? null : res.error.message;
+  }
+
   const INSTALL_KEY = 'tidepool.installSeen';
 
   // A tapped notification opens the app at ?tab=… (or tells an open app which tab to show).
@@ -179,6 +185,9 @@
     decor={!(ready && active === 'home')}
     onHeart={() => void sendHeart()}
     {heartsIn}
+    pokes={$sync.pokes}
+    onPoke={sendPoke}
+    onPokesSeen={(ids) => void sync.markPokesSeen(ids)}
   />
 </div>
 
