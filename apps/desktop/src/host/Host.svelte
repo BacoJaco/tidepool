@@ -1,8 +1,8 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { heartsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
-  import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
+  import { actionsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
+  import ActionButton from '@tidepool/ui/components/ActionButton.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
   import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
@@ -53,6 +53,20 @@
   async function sendHeart(): Promise<string | null> {
     const res = await sync.sendHeart();
     return res.ok ? null : res.error.message;
+  }
+
+  let scene: PoolScene | undefined = $state();
+  /** Your partner's character can't be hit for now. */
+  let dizzy = $state(false);
+
+  /** From the Action button. A failed hit or kiss is reported over the beach instead. */
+  async function act(action: 'heart' | PokeKind): Promise<string | null> {
+    if (action !== 'heart') {
+      await scene?.poke(action);
+      return null;
+    }
+    scene?.showHeart();
+    return sendHeart();
   }
 
   async function sendPoke(kind: PokeKind): Promise<string | null> {
@@ -144,9 +158,9 @@
   });
   const home = $derived(page === 'home');
   const next = $derived(nextPlan($sync.bucket, now));
-  const tally = $derived(
+  const counts = $derived(
     $sync.session && $sync.me
-      ? heartsToday($sync.pings, $sync.session.userId, now, $sync.me.timezone)
+      ? actionsToday($sync, $sync.session.userId, now, $sync.me.timezone)
       : null,
   );
   // Paired as Onboarding decides it; before that its cards cover the beach, so no name tags.
@@ -170,6 +184,8 @@
 
 <div class="backdrop">
   <PoolScene
+    bind:this={scene}
+    bind:partnerDizzy={dizzy}
     me={$sync.me}
     partner={$sync.partner}
     weather={sceneWeather(live.me)}
@@ -243,7 +259,7 @@
       {/if}
       <div class="bottom">
         {#if home && $sync.partner}
-          <HeartButton onSend={sendHeart} {tally} partnerName={$sync.partner.displayName} />
+          <ActionButton onAct={act} {counts} {dizzy} partnerName={$sync.partner.displayName} />
           <TodayBar app={$sync} {seenDay} onOpen={(what) => go(`/${what}`)} />
         {/if}
         <IconNav

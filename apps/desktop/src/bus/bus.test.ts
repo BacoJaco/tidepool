@@ -132,6 +132,7 @@ describe('popupViewModel', () => {
     error: null,
     pings: [],
     pokes: [],
+    recentPokes: [],
     today: null,
     history: [],
     pendingAnswer: null,

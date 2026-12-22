@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { heartsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
+  import { actionsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
   import CornerButton from '@tidepool/ui/components/CornerButton.svelte';
-  import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
+  import ActionButton from '@tidepool/ui/components/ActionButton.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
   import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
@@ -37,15 +37,29 @@
   let heartsIn = $state(0);
   let now = $state(new Date());
   const next = $derived(nextPlan($sync.bucket, now));
-  const tally = $derived(
+  const counts = $derived(
     $sync.session && $sync.me
-      ? heartsToday($sync.pings, $sync.session.userId, now, $sync.me.timezone)
+      ? actionsToday($sync, $sync.session.userId, now, $sync.me.timezone)
       : null,
   );
 
   async function sendHeart(): Promise<string | null> {
     const res = await sync.sendHeart();
     return res.ok ? null : res.error.message;
+  }
+
+  let scene: PoolScene | undefined = $state();
+  /** Your partner's character can't be hit for now. */
+  let dizzy = $state(false);
+
+  /** From the Action button. A failed hit or kiss is reported over the beach instead. */
+  async function act(action: 'heart' | PokeKind): Promise<string | null> {
+    if (action !== 'heart') {
+      await scene?.poke(action);
+      return null;
+    }
+    scene?.showHeart();
+    return sendHeart();
   }
 
   async function sendPoke(kind: PokeKind): Promise<string | null> {
@@ -179,6 +193,8 @@
 
 <div class="backdrop">
   <PoolScene
+    bind:this={scene}
+    bind:partnerDizzy={dizzy}
     me={$sync.me}
     partner={$sync.partner}
     weather={sceneWeather(live.me)}
@@ -254,7 +270,7 @@
         {/if}
         <div class="bottom">
           {#if active === 'home' && $sync.partner}
-            <HeartButton onSend={sendHeart} {tally} partnerName={$sync.partner.displayName} />
+            <ActionButton onAct={act} {counts} {dizzy} partnerName={$sync.partner.displayName} />
             <TodayBar app={$sync} {seenDay} onOpen={(what) => (active = what)} />
           {/if}
           <IconNav

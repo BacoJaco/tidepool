@@ -56,7 +56,7 @@ export class FakeServer {
   demoHeartMs: number | null = null;
   spaces: FakeSpace[] = [];
   pings: (Ping & { spaceId: string; clientId: string | null })[] = [];
-  pokes: (Poke & { spaceId: string; createdBy: string; clientId: string; seen: boolean })[] = [];
+  pokes: (Omit<Poke, 'seen'> & { spaceId: string; clientId: string; seen: boolean })[] = [];
   /** Demo mode: the pretend partner hits or kisses back this long after you do (ms). */
   demoPokeBackMs: number | null = null;
   demoPokeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -893,15 +893,20 @@ export class FakeDataSource implements DataSource {
     return ok(ping);
   }
 
-  async listPokes(): Promise<Result<Poke[]>> {
+  async listPokes(since: string): Promise<Result<Poke[]>> {
     if (!this.#session) return err('auth');
-    const me = this.#session.userId;
     const space = this.#space();
     if (!space) return ok([]);
     return ok(
       this.server.pokes
-        .filter((p) => p.spaceId === space.id && p.createdBy !== me && !p.seen)
-        .map(({ id, kind, createdAt }) => ({ id, kind, createdAt })),
+        .filter((p) => p.spaceId === space.id && (!p.seen || p.createdAt >= since))
+        .map(({ id, kind, createdBy, createdAt, seen }) => ({
+          id,
+          kind,
+          createdBy,
+          createdAt,
+          seen,
+        })),
     );
   }
 

@@ -1,6 +1,6 @@
 // Hearts: today's tally and collapsing a burst of arrivals into few notifications (§10 F4).
 
-import type { Ping } from '../datasource/types.ts';
+import type { Ping, Poke, PokeKind } from '../datasource/types.ts';
 
 /** Midnight at the start of `now`'s day in the given timezone, as epoch ms. */
 function startOfDay(now: Date, timeZone: string): number {
@@ -22,9 +22,9 @@ function startOfDay(now: Date, timeZone: string): number {
   return now.getTime() - now.getMilliseconds() - sinceMidnight;
 }
 
-/** Hearts sent today (in the viewer's timezone) by each of you. */
+/** Hearts (or hits, or kisses) sent today, in the viewer's timezone, by each of you. */
 export function heartsToday(
-  pings: readonly Ping[],
+  pings: readonly Pick<Ping, 'createdBy' | 'createdAt'>[],
   me: string,
   now: Date,
   timeZone: string,
@@ -39,6 +39,26 @@ export function heartsToday(
     else theirs += 1;
   }
   return { mine, theirs };
+}
+
+/** Today's hearts, kisses and hits by each of you. */
+export function actionsToday(
+  s: {
+    readonly pings: readonly Ping[];
+    readonly recentPokes: readonly Poke[];
+  },
+  me: string,
+  now: Date,
+  timeZone: string,
+) {
+  const of = (kind: PokeKind) =>
+    heartsToday(
+      s.recentPokes.filter((p) => p.kind === kind),
+      me,
+      now,
+      timeZone,
+    );
+  return { heart: heartsToday(s.pings, me, now, timeZone), kiss: of('kiss'), hit: of('hit') };
 }
 
 export const BURST_MS = 60_000;

@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto';
 import { DexieSyncCache, TidepoolDB } from '../cache/db.ts';
 import { FakeDataSource, FakeServer } from '../datasource/fake.ts';
 import { err } from '../errors/index.ts';
+import { actionsToday } from '../hearts/hearts.ts';
 import { SyncService, type SyncState } from './sync-service.ts';
 
 const services: SyncService[] = [];
@@ -57,6 +58,27 @@ describe('hits and kisses', () => {
     expect(got.pokes[0]?.kind).toBe('hit');
     await fish.sync.refreshAll();
     expect(fish.sync.state.pokes).toEqual([]);
+  });
+
+  it('count for both people, also once played', async () => {
+    const { fish, turtle } = await pair();
+    await fish.sync.sendPoke('hit');
+    await fish.sync.sendPoke('kiss');
+    expect(fish.sync.state.recentPokes).toHaveLength(2);
+    const { pokes } = await until(turtle.sync, (s) => s.pokes.length === 2);
+    await turtle.sync.markPokesSeen(pokes.map((p) => p.id));
+    await turtle.sync.sendPoke('hit');
+    for (const d of [fish, turtle]) {
+      await d.sync.refreshAll();
+      const s = d.sync.state;
+      const today = actionsToday(s, s.session?.userId ?? '', new Date(), 'UTC');
+      const mine = d === fish ? 'mine' : 'theirs';
+      const theirs = d === fish ? 'theirs' : 'mine';
+      expect(today.hit[mine]).toBe(1);
+      expect(today.kiss[mine]).toBe(1);
+      expect(today.hit[theirs]).toBe(1);
+      expect(today.heart).toEqual({ mine: 0, theirs: 0 });
+    }
   });
 
   it('wait for someone who is away, then play on one device only', async () => {

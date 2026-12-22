@@ -345,15 +345,18 @@ describe.skipIf(!enabled)('accounts against local Supabase', () => {
     // A retry with the same client id lands once.
     expect((await fish.ds.sendPoke(spaceId, 'hit', clientId)).ok).toBe(true);
     expect((await fish.ds.sendPoke(spaceId, 'kiss', crypto.randomUUID())).ok).toBe(true);
-    const own = await fish.ds.listPokes();
-    expect(own.ok && own.value).toEqual([]);
-
-    const waiting = await turtle.ds.listPokes();
+    const future = new Date(Date.now() + 60_000).toISOString();
+    const waiting = await turtle.ds.listPokes(future);
     if (!waiting.ok) throw new Error(`listPokes failed: ${waiting.error.code}`);
     expect(waiting.value.map((p) => p.kind)).toEqual(['hit', 'kiss']);
+    expect(waiting.value.every((p) => p.createdBy === fish.id && !p.seen)).toBe(true);
     expect((await turtle.ds.markPokesSeen(waiting.value.map((p) => p.id))).ok).toBe(true);
-    const after = await turtle.ds.listPokes();
+    const after = await turtle.ds.listPokes(future);
     expect(after.ok && after.value).toEqual([]);
+    // Seen ones still count towards today, for both.
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const today = await fish.ds.listPokes(past);
+    expect(today.ok && today.value.map((p) => p.seen)).toEqual([true, true]);
   });
 
   it('sends hearts and keeps notification choices', async () => {
