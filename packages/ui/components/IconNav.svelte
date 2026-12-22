@@ -1,5 +1,6 @@
 <script lang="ts" generics="K extends string">
-  // A small glass bar of pixel icon buttons, like the mockup's section menu.
+  // A small bar of pixel icon buttons, like the mockup's section menu. It can end with one more
+  // button that opens and closes something over the page.
   import type { IconName } from '../look/icons.ts';
   import Icon from './Icon.svelte';
 
@@ -8,11 +9,13 @@
     current,
     label,
     onPick,
+    action,
   }: {
     items: readonly { key: K; icon: IconName; label: string }[];
     current: K | null;
     label: string;
     onPick: (key: K) => void;
+    action?: { icon: IconName; label: string; open: boolean; onToggle: () => void } | undefined;
   } = $props();
 </script>
 
@@ -28,13 +31,28 @@
       <Icon name={item.icon} />
     </button>
   {/each}
+  {#if action}
+    <button
+      class="nb"
+      class:on={action.open}
+      title={action.label}
+      aria-label={action.label}
+      aria-expanded={action.open}
+      data-actions
+      onclick={action.onToggle}
+    >
+      <Icon name={action.icon} />
+    </button>
+  {/if}
 </nav>
 
 <style>
   .nav {
+    /* The same chunky pixels as the icons in it. */
+    --frame-w: calc(6 * var(--P));
     display: flex;
     gap: calc(2 * var(--P));
-    padding: var(--P) calc(3 * var(--P));
+    padding: 0;
     width: fit-content;
   }
   .nb {
@@ -52,7 +70,8 @@
   .nb:hover {
     color: var(--ink);
   }
-  .nb[aria-current='page'] {
+  .nb[aria-current='page'],
+  .nb.on {
     color: var(--accent-strong);
   }
   .nb[aria-current='page']::after {

@@ -196,7 +196,7 @@
     color: var(--accent-strong);
   }
   .theirs .who {
-    color: var(--partner);
+    color: var(--partner-strong);
   }
   .body {
     white-space: pre-wrap;

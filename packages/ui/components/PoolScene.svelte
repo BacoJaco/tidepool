@@ -8,7 +8,7 @@
   import { accentFor, type Kind } from '../scene/sprites.ts';
   import { isAsleep, phaseAt, seasonAt, type Weather } from '../scene/time.ts';
   import { playEffect } from '../sound/chime.ts';
-  import Icon from './Icon.svelte';
+  import ActionMenu from './ActionMenu.svelte';
 
   let {
     me,
@@ -21,6 +21,7 @@
     pokes = [],
     onPoke,
     onPokesSeen,
+    acting = $bindable(false),
     watching = () => document.visibilityState === 'visible',
   }: {
     me: Profile | null;
@@ -29,16 +30,18 @@
     shells?: number;
     /** A backdrop only: no name tags and no clicks. */
     decor?: boolean;
-    /** Called when you click yourself (or use the heart button) while paired. */
-    onHeart?: () => void;
+    /** Called when you click either character while paired. */
+    onHeart?: () => Promise<string | null>;
     /** Counts up each time a heart arrives from your partner; plays it flying to you. */
     heartsIn?: number;
     /** Your partner's hits and kisses that haven't played yet. */
     pokes?: readonly Poke[];
-    /** Hit or kiss your partner; resolves to an error message, or null. Without it, no ring. */
+    /** Hit or kiss your partner; resolves to an error message, or null. */
     onPoke?: (kind: PokeKind) => Promise<string | null>;
     /** These are playing now. */
     onPokesSeen?: (ids: string[]) => void;
+    /** The rainbow of actions is open over your character. */
+    acting?: boolean;
     /** Whether someone could see the scene now. Hits and kisses wait until it's true. */
     watching?: () => boolean | Promise<boolean>;
   } = $props();
@@ -85,16 +88,31 @@
   const meter = new DizzyMeter();
   /** Who is dizzy, and until when. */
   let dizzy: Record<string, number> = $state({});
-  /** The ring of actions around your partner, open at this spot (CSS pixels). */
-  let ring: { x: number; y: number } | null = $state(null);
-  let ringEl: HTMLDivElement | undefined = $state();
-  let ringTimer: ReturnType<typeof setTimeout> | undefined;
   /** What just happened to you, or an error. `left` is how long it stays, in seconds. */
   let note: { kind: PokeKind | 'error'; n: number; text: string; left: number } | null =
     $state(null);
   /** Hits and kisses on their way to you that the note doesn't mention yet. */
   const coming: Record<PokeKind, number> = { hit: 0, kiss: 0 };
   const partnerDizzy = $derived(!!partner && partner.userId in dizzy);
+
+  const menu = $derived(acting && !decor && !!me && !!partner);
+  // Stand still under the bubble. Read before touching the engine, like the state below.
+  $effect(() => {
+    const held = menu ? (me?.userId ?? null) : null;
+    engine?.hold(held);
+  });
+  /** Where the bubble points. It stays put while a kiss or a hit takes you somewhere else. */
+  let spot: { x: number; y: number } | null = $state(null);
+  const mine = $derived(tags.find((g) => g.l.id === me?.userId));
+  $effect(() => {
+    if (!menu) spot = null;
+    else if (mine && (!spot || !mine.l.away)) {
+      const x = mine.l.cx * css.scale;
+      // Not for a hop: the buttons shouldn't move under your finger.
+      if (!spot || Math.abs(x - spot.x) > css.scale)
+        spot = { x, y: mine.y - (tagSize[mine.l.id]?.h ?? 0) };
+    }
+  });
 
   const actors = $derived.by((): SceneActor[] => {
     const out: SceneActor[] = [];
@@ -161,29 +179,12 @@
     if (me && partner) engine?.sendHeart(partner.userId, me.userId);
   });
 
-  function closeRing() {
-    clearTimeout(ringTimer);
-    ring = null;
-    engine?.hold(null);
-  }
-
-  function openRing() {
-    const l = labels.find((x) => x.id === partner?.userId);
-    if (!l || !partner) return;
-    // The ring can do what the note offers, and they'd overlap.
-    note = null;
-    engine?.hold(partner.userId);
-    ring = { x: l.cx * css.scale, y: (l.y - 10) * css.scale };
-    // Leave it open for a moment, so a few hits in a row are easy.
-    clearTimeout(ringTimer);
-    ringTimer = setTimeout(closeRing, 8000);
-  }
-
   function setDizzy(id: string, on: boolean) {
     const rest = Object.fromEntries(Object.entries(dizzy).filter(([k]) => k !== id));
     dizzy = on ? { ...rest, [id]: Date.now() + DIZZY_MS } : rest;
   }
 
+  /** Hit or kiss your partner, from the bubble or Get them back. */
   async function poke(kind: PokeKind) {
     if (!me || !partner || !engine || !onPoke) return;
     if (kind === 'hit' && partnerDizzy) return;
@@ -193,11 +194,6 @@
     note = null;
     engine.play(kind, me.userId, to, () => undefined);
     if (kind === 'hit' && meter.hit(to, Date.now())) setDizzy(to, true);
-    if (kind === 'kiss' || partnerDizzy) closeRing();
-    else if (ring) {
-      clearTimeout(ringTimer);
-      ringTimer = setTimeout(closeRing, 4000);
-    }
     const error = await onPoke(kind);
     if (error) note = { kind: 'error', n: 0, text: error, left: 5 };
   }
@@ -242,10 +238,6 @@
     return () => clearInterval(timer);
   });
 
-  $effect(() => {
-    if (decor) untrack(closeRing);
-  });
-
   // Notes stay until someone has had the window in front of them long enough to read them.
   $effect(() => {
     if (!note && Object.keys(dizzy).length === 0) return;
@@ -255,11 +247,6 @@
       for (const [id, until] of Object.entries(dizzy)) if (Date.now() >= until) setDizzy(id, false);
     }, 500);
     return () => clearInterval(timer);
-  });
-
-  // The ring opens around your partner: the first button takes the focus, so Enter works.
-  $effect(() => {
-    if (ring) ringEl?.querySelector('button')?.focus({ preventScroll: true });
   });
 
   /** A hit or kiss lands: its sound (unless sounds are off or it's quiet hours) and a nudge. */
@@ -305,17 +292,15 @@
     return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
   }
 
-  function sendHeart() {
+  async function sendHeart() {
     if (!me || !partner || !engine) return;
     engine.sendHeart(me.userId, partner.userId);
-    onHeart?.();
+    const error = await onHeart?.();
+    if (error) note = { kind: 'error', n: 0, text: error, left: 5 };
   }
 
   function onClick(e: MouseEvent) {
-    const hit = engine?.actorAt(...artPoint(e));
-    if (ring || !hit) closeRing();
-    else if (hit.me) sendHeart();
-    else if (onPoke) openRing();
+    if (engine?.actorAt(...artPoint(e))) void sendHeart();
   }
 
   onMount(() => {
@@ -337,14 +322,11 @@
       motion.removeEventListener('change', onMotion);
       ro.disconnect();
       clearInterval(minute);
-      clearTimeout(ringTimer);
       engine?.stop();
       engine = null;
     };
   });
 </script>
-
-<svelte:window onkeydown={(e) => e.key === 'Escape' && ring && closeRing()} />
 
 <div class="scene" class:decor bind:this={box}>
   {#if !decor}<p class="sr-only">{description}</p>{/if}
@@ -354,10 +336,7 @@
       bind:this={cv}
       class:hot
       onclick={onClick}
-      onmousemove={(e) => {
-        const over = engine?.actorAt(...artPoint(e));
-        hot = !!over && (over.me || !!onPoke);
-      }}
+      onmousemove={(e) => (hot = !!engine?.actorAt(...artPoint(e)))}
       onmouseleave={() => (hot = false)}
     ></canvas>
     {#each decor ? [] : tags as { l, x, y } (l.id)}
@@ -377,36 +356,18 @@
         {tagText(l)}
       </span>
     {/each}
-    {#if ring && partner && !decor}
-      <div
-        class="glass ring"
-        role="group"
-        aria-label={t('poke.ring', { name: partner.displayName })}
-        bind:this={ringEl}
-        style:left="clamp(calc(50 * var(--P)), {ring.x}px, calc(100% - 50 * var(--P)))"
-        style:top="{ring.y}px"
-      >
-        <button type="button" disabled={partnerDizzy} onclick={() => poke('hit')}>
-          <Icon name="hit" />
-          <span class="small">{t(partnerDizzy ? 'poke.dizzy' : 'poke.hit')}</span>
-        </button>
-        <button type="button" onclick={() => poke('kiss')}>
-          <Icon name="kiss" />
-          <span class="small">{t('poke.kiss')}</span>
-        </button>
-      </div>
+    {#if menu && spot}
+      <ActionMenu
+        {...spot}
+        width={css.w}
+        dizzy={partnerDizzy}
+        onAct={(action) => void (action === 'heart' ? sendHeart() : poke(action))}
+        onClose={() => (acting = false)}
+      />
     {/if}
   </div>
   {#if me && partner && !decor}
     <button class="sr-only" onclick={sendHeart}>{t('scene.heart')}</button>
-    {#if onPoke}
-      <button class="sr-only" onclick={() => poke('hit')}>
-        {t('poke.hitName', { name: partner.displayName })}
-      </button>
-      <button class="sr-only" onclick={() => poke('kiss')}>
-        {t('poke.kissName', { name: partner.displayName })}
-      </button>
-    {/if}
   {/if}
   <div class="note" role="status">
     {#if note && !decor}
@@ -457,26 +418,6 @@
     background: var(--c);
     pointer-events: none;
   }
-  .ring {
-    position: absolute;
-    z-index: 2;
-    display: flex;
-    gap: calc(4 * var(--P));
-    transform: translate(-50%, -100%);
-    animation: open 0.12s steps(3) both;
-  }
-  .ring button {
-    display: grid;
-    justify-items: center;
-    gap: calc(1 * var(--P));
-    white-space: nowrap;
-  }
-  @keyframes open {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -80%);
-    }
-  }
   .note {
     position: absolute;
     top: 27%;
@@ -492,10 +433,5 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-1);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ring {
-      animation: none;
-    }
   }
 </style>

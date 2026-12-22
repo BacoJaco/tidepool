@@ -45,6 +45,8 @@ export interface LabelPos {
   /** The middle of the character. */
   readonly cx: number;
   readonly cy: number;
+  /** Moved from its place by a hit or a kiss. */
+  away: boolean;
 }
 
 interface Playing {
@@ -247,7 +249,7 @@ export class PoolEngine {
     this.#queue.push({ kind, from, to, done, plan: null, at: 0, beaten: false, splashed: 0 });
   }
 
-  /** Keep a character where it is (while its ring of actions is open). */
+  /** Keep a character where it is, while its rainbow of actions is open. */
   hold(id: string | null): void {
     this.#held = id;
   }
@@ -515,7 +517,7 @@ export class PoolEngine {
       return -lift - Math.round(Math.abs(Math.sin(left * 9)) * 3);
     };
     const next = this.#antic ?? this.#queue[0];
-    /** Standing still: held, dizzy, or about to be moved by a hit or kiss. */
+    /** Standing still: held, or about to be moved by a hit or kiss. */
     const frozen = (id: string) => this.#held === id || next?.from === id || next?.to === id;
     const clock = (a: SceneActor, i: number, paused: boolean) => {
       const v = (this.#clocks.get(a.id) ?? i * 3) + (paused ? 0 : dt);
@@ -680,6 +682,7 @@ export class PoolEngine {
         x: x0 + 2,
         y: y0 - (flat ? 9 : 1),
         state: stateOf(e),
+        away: !!e.pose,
         cx: x0 + (cv.width >> 1),
         cy: y0 + (cv.height >> 1),
       });
@@ -769,6 +772,7 @@ export class PoolEngine {
         x: cx - R + 2,
         y: cy - R - (flat ? 9 : 1),
         state: stateOf(e),
+        away: !!e.pose,
         cx,
         cy,
       });
@@ -808,6 +812,7 @@ export class PoolEngine {
         x: x0 + 2,
         y: y0 - (flat ? 9 : 1),
         state: stateOf(e),
+        away: !!e.pose,
         cx: x0 + (cv.width >> 1),
         cy: y0 + (cv.height >> 1),
       });

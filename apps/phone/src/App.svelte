@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { heartsToday, nextPlan, t, type PokeKind } from '@tidepool/core';
+  import { nextPlan, t, type PokeKind } from '@tidepool/core';
   import CornerButton from '@tidepool/ui/components/CornerButton.svelte';
-  import HeartButton from '@tidepool/ui/components/HeartButton.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
   import TodayPanel from '@tidepool/ui/components/TodayPanel.svelte';
   import UsPage from '@tidepool/ui/components/UsPage.svelte';
-  import { readSeenDay, saveSeenDay, todayDone } from '@tidepool/ui/data/today.ts';
   import {
     fromPlaceKey,
     LiveWeather,
@@ -37,16 +35,14 @@
   let heartsIn = $state(0);
   let now = $state(new Date());
   const next = $derived(nextPlan($sync.bucket, now));
-  const tally = $derived(
-    $sync.session && $sync.me
-      ? heartsToday($sync.pings, $sync.session.userId, now, $sync.me.timezone)
-      : null,
-  );
 
   async function sendHeart(): Promise<string | null> {
     const res = await sync.sendHeart();
     return res.ok ? null : res.error.message;
   }
+
+  /** The rainbow of actions is open over your character. */
+  let acting = $state(false);
 
   async function sendPoke(kind: PokeKind): Promise<string | null> {
     const res = await sync.sendPoke(kind);
@@ -67,11 +63,6 @@
   const today = $derived(
     active === 'question' || active === 'snap' || active === 'today' ? active : null,
   );
-  let seenDay = $state(readSeenDay());
-  $effect(() => {
-    const t = $sync.today;
-    if (today && t && todayDone(t) && seenDay !== t.day) saveSeenDay((seenDay = t.day));
-  });
   const TITLES = {
     home: 'scene.title',
     question: 'question.title',
@@ -179,11 +170,12 @@
 
 <div class="backdrop">
   <PoolScene
+    bind:acting
     me={$sync.me}
     partner={$sync.partner}
     weather={sceneWeather(live.me)}
     decor={!(ready && active === 'home')}
-    onHeart={() => void sendHeart()}
+    onHeart={sendHeart}
     {heartsIn}
     pokes={$sync.pokes}
     onPoke={sendPoke}
@@ -254,10 +246,20 @@
         {/if}
         <div class="bottom">
           {#if active === 'home' && $sync.partner}
-            <HeartButton onSend={sendHeart} {tally} partnerName={$sync.partner.displayName} />
-            <TodayBar app={$sync} {seenDay} onOpen={(what) => (active = what)} />
+            <TodayBar app={$sync} onOpen={() => (active = 'today')} />
           {/if}
           <IconNav
+            action={$sync.partner
+              ? {
+                  icon: 'action',
+                  label: t('action.title'),
+                  open: acting && active === 'home',
+                  onToggle: () => {
+                    acting = !(acting && active === 'home');
+                    active = 'home';
+                  },
+                }
+              : undefined}
             label={t('nav.label')}
             current={today && today !== 'snap' ? 'home' : active}
             items={[

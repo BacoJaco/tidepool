@@ -158,7 +158,7 @@ Format: context → decision → consequences. Newest last.
 
 ## ADR-030: The app UI follows the time of day
 
-- **Decision:** panel colours switch with the phase of day where the viewer lives: light glass and dark text at dawn and day, dark glass and light text at dusk and night. Accent colours stay with each person's character. Contrast of text on the page colour is tested at every phase.
+- **Decision:** panel colours switch with the phase of day where the viewer lives: light panels and dark text at dawn and day, dark panels and light text at dusk and night. Accent colours stay with each person's character. Contrast of text is tested at every phase. Panels are solid paper with a dark outline, like the things on the beach; see-through glass looked like a website over a game.
 - **Consequences:** no separate light/dark setting for now; the scene and the panels always agree. A manual override can come with the customization work.
 - **Update:** Settings → Look now offers Follow the time of day (default), Light or Dark, saved in `profiles.theme.ui`. The choice changes only the panels; the beach scene keeps following the real time.
 

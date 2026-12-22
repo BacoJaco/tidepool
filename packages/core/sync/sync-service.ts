@@ -71,6 +71,8 @@ export interface SyncState {
   readonly pings: readonly Ping[];
   /** Hits and kisses from your partner that haven't played here yet, oldest first. */
   readonly pokes: readonly Poke[];
+  /** Hits and kisses from both of you in the last 24 hours, for today's counts. */
+  readonly recentPokes: readonly Poke[];
   /** Today's question, or null when not in a space (or not loaded yet). */
   readonly today: Today | null;
   /** Every day with a question, newest first, with the answers you may see. */
@@ -168,6 +170,7 @@ const INITIAL: SyncState = {
   error: null,
   pings: [],
   pokes: [],
+  recentPokes: [],
   today: null,
   history: [],
   pendingAnswer: null,
@@ -404,7 +407,16 @@ export class SyncService {
   async sendPoke(kind: PokeKind): Promise<Result<void>> {
     const space = this.#state.space;
     if (!space || space.status !== 'active') return err('forbidden', 'no_space');
-    return this.ds.sendPoke(space.id, kind, crypto.randomUUID());
+    const id = crypto.randomUUID();
+    const res = await this.ds.sendPoke(space.id, kind, id);
+    const me = this.#state.session?.userId;
+    if (res.ok && me) {
+      // Count it right away; the refresh confirms it.
+      const mine = { id, kind, createdBy: me, createdAt: this.#now().toISOString(), seen: false };
+      this.#set({ ...this.#state, recentPokes: [...this.#state.recentPokes, mine] });
+      this.#scheduleRefresh();
+    }
+    return res;
   }
 
   /** These have played: take them off the list, on every device. */
@@ -419,7 +431,8 @@ export class SyncService {
   }
 
   /** What to play from a fresh list; tells the server again about any it missed. */
-  #unplayed(pokes: readonly Poke[]): readonly Poke[] {
+  #unplayed(all: readonly Poke[], me: string): readonly Poke[] {
+    const pokes = all.filter((p) => p.createdBy !== me && !p.seen);
     const missed = pokes.filter((p) => this.#pokesSeen.has(p.id)).map((p) => p.id);
     if (missed.length > 0) void this.ds.markPokesSeen(missed);
     return pokes.filter((p) => !this.#pokesSeen.has(p.id));
@@ -921,7 +934,7 @@ export class SyncService {
           this.ds.listSnapshots(),
           this.ds.listScrapbook(),
           this.ds.listBucket(),
-          this.ds.listPokes(),
+          this.ds.listPokes(since),
         ])
       : [
           ok(null),
@@ -997,7 +1010,10 @@ export class SyncService {
       ...snapshot,
       pings: pings.value,
       // Only for fun: a failed read never holds up the rest.
-      pokes: pokes.ok ? this.#unplayed(pokes.value) : this.#state.pokes,
+      pokes: pokes.ok ? this.#unplayed(pokes.value, session.userId) : this.#state.pokes,
+      recentPokes: pokes.ok
+        ? pokes.value.filter((p) => p.createdAt >= since)
+        : this.#state.recentPokes,
       today: today.value,
       history: history.value,
       pendingAnswer,

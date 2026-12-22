@@ -147,7 +147,7 @@
   }
   .nudge {
     margin: 0;
-    color: var(--partner);
+    color: var(--partner-strong);
   }
   .shutter {
     display: grid;

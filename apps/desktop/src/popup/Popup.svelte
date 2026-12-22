@@ -129,7 +129,7 @@
         me={vm.me}
         partner={vm.partner}
         weather={sceneWeather(vm.weather.me)}
-        onHeart={() => void sendHeart()}
+        onHeart={sendHeart}
         {heartsIn}
       />
     </div>
@@ -258,7 +258,7 @@
     color: var(--accent-strong);
   }
   .chip.them {
-    color: var(--partner);
+    color: var(--partner-strong);
   }
   .chip img {
     width: calc(18 * var(--P));
@@ -287,7 +287,7 @@
     overflow-y: auto;
     padding: var(--space-1);
     border: var(--frame-w) solid transparent;
-    border-image: var(--panel-frame, var(--frame)) 3 fill / var(--frame-w) stretch;
+    border-image: var(--frame) 3 fill / var(--frame-w) stretch;
   }
   .message {
     flex: 1;

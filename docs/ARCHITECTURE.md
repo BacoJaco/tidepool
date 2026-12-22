@@ -40,14 +40,14 @@ Source of truth for intent: `Tidepool-handoff.md` §4–§8. This file records w
 ## Beach scene
 
 - `packages/ui/scene`: `world.ts` builds the static beach once per size, season, weather and lighting; `engine.ts` (`PoolEngine`) draws water, characters, hearts, weather and light every frame (~30 fps, paused while the window is hidden); `sprites.ts` holds the pixel art; `time.ts` works out phase of day, season and sleep.
-- `PoolScene.svelte` turns `me`/`partner` profiles into scene actors, picks a whole-number pixel scale, overlays name tags as HTML, and handles clicks (yourself: send a heart; partner: a small ring with Hit and Kiss). A hidden text description covers screen readers.
+- `PoolScene.svelte` turns `me`/`partner` profiles into scene actors, picks a whole-number pixel scale, overlays name tags as HTML, and handles clicks (either character: send a heart). A hidden text description covers screen readers.
 - The fish's water ball (`theme.fishBall`) follows the turtle a short gap behind it, within a lane on the sand.
 
 ## Sections
 
 Both apps have three sections, plus Settings behind the gear in the top corner:
 
-- **Beach**: the scene, the heart button and a slim bar for today's question and snapshots. The bar opens each one in a panel, and shrinks to a check mark once you've both done both and looked.
+- **Beach**: the scene and a Today button, which opens today's hearts, kisses and hits, the question and the snapshots in a panel. A coral dot on it means the question needs your answer, or your partner sent something you haven't looked at on this device (`packages/ui/data/today.ts`).
 - **Us**: everything you've shared, newest first (`packages/ui/data/timeline.ts`). Memories are cards; each day's answers and snapshots share one row that opens. Search and tags sit behind the search button.
 - **Next**: one list of things to do together. Items with a date count down; the rest wait under Someday.
 
@@ -65,7 +65,7 @@ The phone menu also has a camera button for today's snapshot (`apps/phone/src/ta
 - `SyncService` holds today's question and the history (newest first), refreshes just after the rollover, and reports your partner's answer once per day through `onPartnerAnswered` (a watermark in the cache stops repeats after a restart).
 - Answering offline puts the answer in the outbox ("Will send when online"); its outbox id is the row's `client_id`, so a retry lands once. Answering twice counts as success and keeps the first answer.
 - Drafts are saved per day in the cache every 2 s and when the box loses focus or the window hides. The popup saves through the bus, so closing it never loses text.
-- Today's card opens from the Beach bar. Past days, with both answers side by side, are in Us, where search covers the cached questions and answers.
+- Today's card opens from the Today button on the Beach. Past days, with both answers side by side, are in Us, where search covers the cached questions and answers.
 - Desktop: the tray shows the unread dot while your partner has answered and you haven't, and a notification says so (switchable; silent during quiet hours). It never includes the answer.
 - Either person can move the shared day's timezone in Settings → Account. Today's question stays; the next arrives at midnight in the new timezone.
 
@@ -116,7 +116,7 @@ The phone menu also has a camera button for today's snapshot (`apps/phone/src/ta
 
 ## Hits and kisses
 
-- Clicking your partner on the beach opens a ring with Hit and Kiss. Each one is a row in `pokes` (`SyncService.sendPoke`, 60 per 10 minutes), a table of its own so older versions don't count them as hearts and nothing is pushed to a phone.
+- Action, the last button in the bottom bar, opens a rainbow over your character (`ActionMenu`) with Kiss, Heart and Hit. Today's counts for both of you (`actionsToday`) are on the Today page. Hits and kisses are rows in `pokes` (`SyncService.sendPoke`, 60 per 10 minutes), a table of its own so older versions don't count them as hearts and nothing is pushed to a phone.
 - A row waits with `seen_at` empty until the other person has the beach in front of them (on desktop, the window has to be showing). `PoolScene` then plays everything waiting, one animation per kind ("hit you 4 times!"), and `markPokesSeen` clears it on every device. Played rows are deleted after a day, unplayed ones after 30 days (`tidepool-poke-cleanup`).
 - `scene/antics.ts` works out where both characters are at each moment, for a swimming fish, a fish in its ball and a turtle; `PoolEngine.play` queues and draws them. The same action again starts from where the last one ended. With reduced motion nobody moves and the screen doesn't shake.
 - Five hits within a minute make a character dizzy for a minute (`scene/dizzy.ts`). Each device works this out for itself. Hitting or kissing gets you back on your feet.
@@ -138,5 +138,5 @@ The phone menu also has a camera button for today's snapshot (`apps/phone/src/ta
 
 - Ported from `docs/design/tidepool-mockup.html`. Everything sits on one pixel grid: one art pixel is `--P` CSS pixels, chosen so it covers a whole screen pixel at any display scaling (about one screen pixel; two on phones and other dense screens). Small print (Tiny5) is drawn at twice the grid. Spacing and card widths are in grid units too. Click targets are 30 px with a mouse and 44 px on touch screens. Fonts are Jersey 10 (text), Jersey 15 (headings) and Tiny5 (small print), bundled in `packages/ui/tokens/fonts`.
 - Settings is split into sections in a tab row (Profile, Your character for the fish, Notifications and This PC on desktop, Account with the shared day, About), one shown at a time.
-- Panels, buttons and fields are drawn with 8×8 pixel frames used as `border-image`. `Look.svelte` sets the colours on `<html>` from the time of day where you are (light glass with dark text by day, dark glass at night), your character (buttons) and your partner's (name tags, strip marker).
+- Panels, buttons and fields are drawn with 8×8 pixel frames used as `border-image`. `Look.svelte` sets the colours on `<html>` from the time of day where you are (cream paper with dark text by day, dark paper at night), your character (buttons) and your partner's (name tags, strip marker).
 - Both apps put one full-window beach scene behind everything. The home screen (desktop) and Glance tab (phone) are the scene itself, with a status strip on top and an icon menu at the bottom. Other screens float over it as cards, and the scene is decoration only there.

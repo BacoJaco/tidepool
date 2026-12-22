@@ -187,7 +187,7 @@
   }
   .nudge {
     margin: 0;
-    color: var(--partner);
+    color: var(--partner-strong);
   }
   /* Grows with the answer, from 4 lines (2 in the popup) up to 12, then scrolls. */
   textarea {
@@ -223,7 +223,7 @@
     color: var(--accent-strong);
   }
   .theirs .who {
-    color: var(--partner);
+    color: var(--partner-strong);
   }
   .body {
     white-space: pre-wrap;

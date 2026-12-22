@@ -188,11 +188,14 @@ export interface Ping {
 
 export type PokeKind = 'hit' | 'kiss';
 
-/** Something you did to your partner's character, waiting to play on their screen. */
+/** A hit or a kiss. */
 export interface Poke {
   readonly id: string;
   readonly kind: PokeKind;
+  readonly createdBy: string;
   readonly createdAt: string;
+  /** It has played for the other person. */
+  readonly seen: boolean;
 }
 
 /**
@@ -349,8 +352,8 @@ export interface DataSource {
   sendPing(spaceId: string, clientId: string): Promise<Result<Ping>>;
 
   // Hits and kisses. They wait on the server until the other person has seen them.
-  /** Your partner's that haven't played for you yet, oldest first. */
-  listPokes(): Promise<Result<Poke[]>>;
+  /** Both people's: any not seen yet, and all sent at or after `since` (ISO time), oldest first. */
+  listPokes(since: string): Promise<Result<Poke[]>>;
   /** `clientId` makes a retried send land once. Fails with 'rate_limited' past 60 per 10 min. */
   sendPoke(spaceId: string, kind: PokeKind, clientId: string): Promise<Result<void>>;
   markPokesSeen(ids: readonly string[]): Promise<Result<void>>;

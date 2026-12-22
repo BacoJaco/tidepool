@@ -487,7 +487,7 @@
     min-height: 0;
     color: var(--ink);
     border: var(--frame-w) solid transparent;
-    border-image: var(--panel-frame, var(--frame)) 3 fill / var(--frame-w) stretch;
+    border-image: var(--frame) 3 fill / var(--frame-w) stretch;
   }
   .card img,
   .ph {
@@ -587,7 +587,7 @@
     color: var(--accent-strong);
   }
   .by.theirs {
-    color: var(--partner);
+    color: var(--partner-strong);
   }
   .note {
     white-space: pre-wrap;

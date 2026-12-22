@@ -790,24 +790,23 @@ export class SupabaseDataSource implements DataSource {
     });
   }
 
-  listPokes(): Promise<Result<Poke[]>> {
+  listPokes(since: string): Promise<Result<Poke[]>> {
     return attempt(async () => {
-      const { data } = await this.client.auth.getSession();
-      const me = data.session?.user.id;
-      if (!me) return [];
       const rows = unwrap(
         await this.client
           .from('pokes')
-          .select('id, kind, created_at')
-          .is('seen_at', null)
-          .neq('created_by', me)
-          .order('created_at', { ascending: true })
-          .limit(500),
+          .select('id, kind, created_by, created_at, seen_at')
+          .or(`seen_at.is.null,created_at.gte.${since}`)
+          // The newest matter most, should there ever be more than this.
+          .order('created_at', { ascending: false })
+          .limit(1000),
       );
-      return rows.map((r) => ({
+      return rows.reverse().map((r) => ({
         id: r.id,
         kind: r.kind === 'kiss' ? 'kiss' : 'hit',
+        createdBy: r.created_by,
         createdAt: r.created_at,
+        seen: r.seen_at !== null,
       }));
     });
   }
