@@ -6,7 +6,7 @@
   import { DIZZY_MS, DizzyMeter } from '../scene/dizzy.ts';
   import { PoolEngine, type LabelPos, type SceneActor } from '../scene/engine.ts';
   import { accentFor, type Kind } from '../scene/sprites.ts';
-  import { isAsleep, phaseAt, seasonAt, type Weather } from '../scene/time.ts';
+  import { isAsleep, isBirthday, phaseAt, seasonAt, type Weather } from '../scene/time.ts';
   import { playEffect } from '../sound/chime.ts';
   import ActionMenu from './ActionMenu.svelte';
 
@@ -127,7 +127,7 @@
         ball: kind === 'fish' && p.theme?.fishBall === true,
         asleep: !mine && isAsleep(now, p.timezone, p.sleepStart, p.sleepEnd),
         dizzy: p.userId in dizzy,
-        accessory: p.theme?.accessory ?? null,
+        accessory: isBirthday(now, p) ? 'party' : (p.theme?.accessory ?? null),
         design: p.theme?.avatar ?? null,
       });
     }

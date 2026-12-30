@@ -1,12 +1,12 @@
 // Draws the living scene into a small canvas every frame: water, light, weather and the two
 // characters. Framework-free; PoolScene.svelte owns the canvas and feeds it state.
 
-import type { AccessoryId, AvatarDesign } from '@tidepool/core';
+import type { AvatarDesign } from '@tidepool/core';
 import { planAntic, type Antic, type AnticKind, type Pose, type Stand } from './antics.ts';
 import { accentFor, heart, sprite, type Expr, type Kind } from './sprites.ts';
 import type { Phase, Season, Weather } from './time.ts';
 import { canvas, clamp, ctx2d, ell, hs } from './util.ts';
-import { drawWear } from './wear.ts';
+import { drawWear, PARTY_RISE, type WearId } from './wear.ts';
 import { BALL_R, buildWorld, layoutFor, paletteFor, type Layout, type World } from './world.ts';
 
 export interface SceneActor {
@@ -20,7 +20,7 @@ export interface SceneActor {
   /** Hit too often: lies on its back with stars going round. */
   readonly dizzy?: boolean;
   /** Something the character wears (unlocked by the two of you over time). */
-  readonly accessory?: AccessoryId | null;
+  readonly accessory?: WearId | null;
   /** Colours and painted pixels the person chose for their character. */
   readonly design?: AvatarDesign | null;
 }
@@ -628,6 +628,7 @@ export class PoolEngine {
       drawWear(g, a.accessory, a.kind, fr, tuck, x0, y0, w, left);
       g.restore();
     };
+    const rise = (a: SceneActor) => (a.accessory === 'party' ? PARTY_RISE : 0);
     /** Rosy cheeks, on top of the sprite's own. */
     const blush = (e: Entry, x0: number, y0: number, w: number, sx: number, sy: number) => {
       if (!e.pose?.blush) return;
@@ -680,7 +681,7 @@ export class PoolEngine {
       labels.push({
         id: e.a.id,
         x: x0 + 2,
-        y: y0 - (flat ? 9 : 1),
+        y: y0 - (flat ? 9 : 1 + rise(e.a)),
         state: stateOf(e),
         away: !!e.pose,
         cx: x0 + (cv.width >> 1),
@@ -810,7 +811,7 @@ export class PoolEngine {
       labels.push({
         id: e.a.id,
         x: x0 + 2,
-        y: y0 - (flat ? 9 : 1),
+        y: y0 - (flat ? 9 : 1 + rise(e.a)),
         state: stateOf(e),
         away: !!e.pose,
         cx: x0 + (cv.width >> 1),

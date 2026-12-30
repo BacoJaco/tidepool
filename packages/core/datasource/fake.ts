@@ -235,6 +235,7 @@ export class FakeDataSource implements DataSource {
       theme: input.theme ?? prev?.theme ?? DEFAULT_THEME,
       notifyPrefs: input.notifyPrefs ?? prev?.notifyPrefs ?? DEFAULT_NOTIFY,
       quietHours: input.quietHours ?? prev?.quietHours ?? DEFAULT_QUIET,
+      birthday: prev?.birthday ?? null,
     };
     this.server.profiles.set(p.userId, p);
     const space = this.#space();

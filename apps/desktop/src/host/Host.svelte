@@ -15,6 +15,7 @@
   import Onboarding from '@tidepool/ui/components/Onboarding.svelte';
   import PoolScene from '@tidepool/ui/components/PoolScene.svelte';
   import SettingsPage from '@tidepool/ui/components/SettingsPage.svelte';
+  import Birthday from '@tidepool/ui/components/Birthday.svelte';
   import CornerButton from '@tidepool/ui/components/CornerButton.svelte';
   import IconNav from '@tidepool/ui/components/IconNav.svelte';
   import Look from '@tidepool/ui/components/Look.svelte';
@@ -235,6 +236,7 @@
       {/if}
       <div class="bottom">
         {#if home && $sync.partner}
+          <Birthday me={$sync.me} partner={$sync.partner} {now} />
           <TodayBar app={$sync} onOpen={() => go('/today')} />
         {/if}
         <IconNav

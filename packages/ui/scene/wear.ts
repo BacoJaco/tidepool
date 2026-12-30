@@ -3,6 +3,9 @@
 import type { AccessoryId } from '@tidepool/core';
 import type { Kind } from './sprites.ts';
 
+/** What a character can have on: a chosen accessory, or the hat it gets on its birthday. */
+export type WearId = AccessoryId | 'party';
+
 const PAL: Record<string, string> = {
   P: '#ff9ec4', // petal
   Y: '#ffd75e', // gold
@@ -18,15 +21,16 @@ const PAL: Record<string, string> = {
 };
 
 /** Rows of art, bottom row resting on the anchor. '.' is empty. */
-export const WEAR_ART: Record<AccessoryId, readonly string[]> = {
+export const WEAR_ART: Record<WearId, readonly string[]> = {
   flower: ['.P.', 'PYP', '.PG'],
   bow: ['RR.RR', 'RrWrR', 'RR.RR'],
   sunhat: ['..KKK..', '.KSSSK.', '.KBBBK.', 'KsSSSsK'],
   crown: ['Y.Y.Y', 'YYYYY', 'OYOYO'],
+  party: ['...R...', '..RRR..', '..KYK..', '..KRK..', '.KYYRK.', '.KYRYK.', 'KRRYYYK', 'KKKKKKK'],
 };
 
 /** Rows an accessory sinks below the anchor: a hat's brim sits on the head, not above it. */
-const SINK: Partial<Record<AccessoryId, number>> = { sunhat: 1 };
+const SINK: Partial<Record<WearId, number>> = { sunhat: 1, party: 1 };
 
 /**
  * Where the art's bottom-centre goes, in sprite pixels, for a frame. Follows each sprite's bob.
@@ -43,10 +47,16 @@ export function anchor(kind: Kind, frame: number, tuck: boolean): [number, numbe
   return [15, 2 + bob];
 }
 
+/** The top of a tucked turtle's shell. */
+const SHELL_TOP: [number, number] = [12, 1];
+
+/** How far a party hat reaches above a character, so its name tag can sit clear of it. */
+export const PARTY_RISE = 6;
+
 /** Draw `id` onto `g` for a sprite blitted at (x0, y0), `w` wide, maybe facing left. */
 export function drawWear(
   g: CanvasRenderingContext2D,
-  id: AccessoryId,
+  id: WearId,
   kind: Kind,
   frame: number,
   tuck: boolean,
@@ -55,7 +65,8 @@ export function drawWear(
   w: number,
   left: boolean,
 ): void {
-  const at = anchor(kind, frame, tuck);
+  // A birthday hat stays on, even on the shell of a sleeping turtle.
+  const at = anchor(kind, frame, tuck) ?? (id === 'party' ? SHELL_TOP : null);
   const art = WEAR_ART[id];
   if (!at) return;
   const aw = art[0]!.length;

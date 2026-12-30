@@ -56,6 +56,7 @@ The phone menu also has a camera button for today's snapshot (`apps/phone/src/ta
 ## Clocks, weather and plans
 
 - The status strip shows both local times (ticking on the minute), each person's current weather, an "asleep" mark from the partner's self-set sleep window only, and a countdown to the soonest upcoming plan ("Next visit · 12d 4h"); clicking it opens Next.
+- On someone's birthday (`profiles.birthday`, `MM-DD`, set by hand in the database) their character wears a party hat and the beach says so on both sides, from midnight to midnight in their own timezone (`isBirthday`).
 - Weather comes from Open-Meteo (`WeatherService`), using the rounded coordinates in each profile. It's cached for 30 minutes per place in memory and in the Dexie `kv` table, and the last value is kept when offline. `LiveWeather` (`packages/ui/data`) keeps both people's weather fresh in the host or phone app; the popup gets it through the bus. Your own weather also sets the beach scene's weather.
 - A plan is a `bucket_items` row with `due_at` set. The old `events` table is empty and read-only; it stays so older app versions keep loading.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAsleep, phaseAt, seasonAt } from './time.ts';
+import { isAsleep, isBirthday, phaseAt, seasonAt } from './time.ts';
 
 const at = (iso: string) => new Date(iso);
 
@@ -45,5 +45,22 @@ describe('isAsleep', () => {
     expect(isAsleep(at('2026-06-01T14:00:00Z'), 'UTC', '13:00', '15:00')).toBe(true);
     expect(isAsleep(at('2026-06-01T02:00:00Z'), 'UTC', null, null)).toBe(true);
     expect(isAsleep(at('2026-06-01T02:00:00Z'), 'UTC', '09:00', '09:00')).toBe(false);
+  });
+});
+
+describe('isBirthday', () => {
+  const chicago = { birthday: '03-05', timezone: 'America/Chicago' };
+
+  it('lasts from midnight to midnight where they are', () => {
+    expect(isBirthday(at('2027-03-05T05:59:00Z'), chicago)).toBe(false);
+    expect(isBirthday(at('2027-03-05T06:00:00Z'), chicago)).toBe(true);
+    expect(isBirthday(at('2027-03-06T05:59:00Z'), chicago)).toBe(true);
+    expect(isBirthday(at('2027-03-06T06:00:00Z'), chicago)).toBe(false);
+  });
+
+  it('comes back every year, and never without a date', () => {
+    expect(isBirthday(at('2028-03-05T18:00:00Z'), chicago)).toBe(true);
+    expect(isBirthday(at('2027-03-05T18:00:00Z'), { timezone: 'UTC' })).toBe(false);
+    expect(isBirthday(at('2027-03-05T18:00:00Z'), null)).toBe(false);
   });
 });
