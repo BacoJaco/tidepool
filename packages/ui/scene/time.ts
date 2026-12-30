@@ -5,7 +5,7 @@ export type Phase = 'dawn' | 'day' | 'dusk' | 'night';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'fog' | 'wind' | 'rainbow';
 
-function parts(date: Date, timeZone: string): { month: number; minutes: number } {
+function parts(date: Date, timeZone: string): { month: number; day: number; minutes: number } {
   let tz = timeZone;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
@@ -15,12 +15,17 @@ function parts(date: Date, timeZone: string): { month: number; minutes: number }
   const p = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
     month: 'numeric',
+    day: 'numeric',
     hour: 'numeric',
     minute: 'numeric',
     hourCycle: 'h23',
   }).formatToParts(date);
   const get = (type: string) => Number(p.find((x) => x.type === type)?.value ?? 0);
-  return { month: get('month'), minutes: (get('hour') % 24) * 60 + get('minute') };
+  return {
+    month: get('month'),
+    day: get('day'),
+    minutes: (get('hour') % 24) * 60 + get('minute'),
+  };
 }
 
 /** Dawn 05:00–08:00, day until 17:00, dusk until 20:00, then night. */
@@ -40,6 +45,16 @@ export function seasonAt(date: Date, timeZone: string, lat: number | null): Seas
   const i = Math.floor((m % 12) / 3); // Dec–Feb → 0
   const s = (lat !== null && lat < 0 ? i + 2 : i) % 4;
   return NORTH[s] ?? 'summer';
+}
+
+/** From midnight to midnight on their birthday ('MM-DD'), by the clock where they are. */
+export function isBirthday(
+  date: Date,
+  p: { readonly birthday?: string | null; readonly timezone: string } | null,
+): boolean {
+  if (!p?.birthday) return false;
+  const { month, day } = parts(date, p.timezone);
+  return p.birthday === `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 const toMinutes = (hhmm: string): number => {

@@ -151,14 +151,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_id": string | null,"city_label": string | null,"created_at": string,"display_name": string,"lat": number | null,"lon": number | null,"notify_prefs": NonNullable<Json>,"quiet_hours": NonNullable<Json>,"sleep_end": string | null,"sleep_start": string | null,"temp_unit": string,"theme": NonNullable<Json>,"timezone": string,"updated_at": string,"user_id": string
+                    "avatar_id": string | null,"birthday": string | null,"city_label": string | null,"created_at": string,"display_name": string,"lat": number | null,"lon": number | null,"notify_prefs": NonNullable<Json>,"quiet_hours": NonNullable<Json>,"sleep_end": string | null,"sleep_start": string | null,"temp_unit": string,"theme": NonNullable<Json>,"timezone": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_id"?: string | null,"city_label"?: string | null,"created_at"?: string,"display_name": string,"lat"?: number | null,"lon"?: number | null,"notify_prefs"?: NonNullable<Json>,"quiet_hours"?: NonNullable<Json>,"sleep_end"?: string | null,"sleep_start"?: string | null,"temp_unit"?: string,"theme"?: NonNullable<Json>,"timezone": string,"updated_at"?: string,"user_id": string
+                    "avatar_id"?: string | null,"birthday"?: string | null,"city_label"?: string | null,"created_at"?: string,"display_name": string,"lat"?: number | null,"lon"?: number | null,"notify_prefs"?: NonNullable<Json>,"quiet_hours"?: NonNullable<Json>,"sleep_end"?: string | null,"sleep_start"?: string | null,"temp_unit"?: string,"theme"?: NonNullable<Json>,"timezone": string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "avatar_id"?: string | null,"city_label"?: string | null,"created_at"?: string,"display_name"?: string,"lat"?: number | null,"lon"?: number | null,"notify_prefs"?: NonNullable<Json>,"quiet_hours"?: NonNullable<Json>,"sleep_end"?: string | null,"sleep_start"?: string | null,"temp_unit"?: string,"theme"?: NonNullable<Json>,"timezone"?: string,"updated_at"?: string,"user_id"?: string
+                    "avatar_id"?: string | null,"birthday"?: string | null,"city_label"?: string | null,"created_at"?: string,"display_name"?: string,"lat"?: number | null,"lon"?: number | null,"notify_prefs"?: NonNullable<Json>,"quiet_hours"?: NonNullable<Json>,"sleep_end"?: string | null,"sleep_start"?: string | null,"temp_unit"?: string,"theme"?: NonNullable<Json>,"timezone"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {

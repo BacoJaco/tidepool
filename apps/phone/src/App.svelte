@@ -1,5 +1,6 @@
 <script lang="ts">
   import { nextPlan, t, type PokeKind } from '@tidepool/core';
+  import Birthday from '@tidepool/ui/components/Birthday.svelte';
   import CornerButton from '@tidepool/ui/components/CornerButton.svelte';
   import NextPage from '@tidepool/ui/components/NextPage.svelte';
   import TodayBar from '@tidepool/ui/components/TodayBar.svelte';
@@ -246,6 +247,7 @@
         {/if}
         <div class="bottom">
           {#if active === 'home' && $sync.partner}
+            <Birthday me={$sync.me} partner={$sync.partner} {now} />
             <TodayBar app={$sync} onOpen={() => (active = 'today')} />
           {/if}
           <IconNav

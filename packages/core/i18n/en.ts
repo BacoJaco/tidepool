@@ -100,6 +100,8 @@ export const en = {
   'scene.title': 'Your beach',
   'scene.base': 'A little beach with a tidepool.',
   'scene.you': 'You',
+  'birthday.you': 'Happy birthday, {name}!',
+  'birthday.partner': 'It’s {name}’s birthday!',
   'scene.asleep': '{name} · asleep',
   'scene.dizzy': '{name} · dizzy',
   'scene.swims': '{name} swims in the tidepool.',

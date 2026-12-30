@@ -194,6 +194,7 @@ function toProfile(r: ProfileRow): Profile {
     theme: parseTheme(r.theme),
     notifyPrefs: parseNotifyPrefs(r.notify_prefs),
     quietHours: parseQuietHours(r.quiet_hours),
+    birthday: r.birthday,
   };
 }
 

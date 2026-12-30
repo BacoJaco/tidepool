@@ -38,6 +38,8 @@ export interface Profile {
   /** Notification choices (§11). Optional for the same reason as `theme`. */
   readonly notifyPrefs?: NotifyPrefs;
   readonly quietHours?: QuietHours;
+  /** 'MM-DD', or null when not set. Saving a profile leaves it as it is. */
+  readonly birthday?: string | null;
 }
 
 /** Leaving `theme`, `notifyPrefs` or `quietHours` out keeps the stored value as it is. */
